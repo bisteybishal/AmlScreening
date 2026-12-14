@@ -484,6 +484,43 @@ public sealed class UsersController : Controller
 
         ValidateRoles(model.SelectedRoleIds, model.Roles);
 
+        // Find API_USER role from the database-loaded role list.
+        var apiRole = model.Roles.FirstOrDefault(r => string.Equals(r.RoleName, AppRoles.ApiUser, StringComparison.OrdinalIgnoreCase));
+        bool isapiUser = apiRole != null && model.SelectedRoleIds.Contains(apiRole.RoleId);
+        if (isapiUser)
+        {
+            // API_USER cannot be combined with ADMIN or USER.
+            if (model.SelectedRoleIds.Count != 1)
+            {
+                ModelState.AddModelError(nameof(model.SelectedRoleIds), "Api_User cannot be combined with other roles.");
+            }
+            if (string.IsNullOrWhiteSpace(model.ApiUsername))
+            {
+                ModelState.AddModelError(nameof(model.ApiUsername), "Api UserName is required");
+            }
+            if (string.IsNullOrWhiteSpace(model.ApiPassword) || model.ApiPassword.Length < 16)
+            {
+                ModelState.AddModelError(
+                    nameof(model.ApiPassword),
+                    "API Password must contain at least 16 characters.");
+            }
+
+            if (model.ApiPassword != model.ConfirmApiPassword)
+            {
+                ModelState.AddModelError(
+                    nameof(model.ConfirmApiPassword),
+                    "API Passwords do not match.");
+            }
+        }
+        else
+        {
+            // Do not accept API credentials for portal-only roles.
+            model.ApiUsername = null;
+            model.ApiPassword = null;
+            model.ConfirmApiPassword = null;
+        }
+        // Existing Password and ConfirmPassword validation
+        // remains active for every account type.
         if (!ModelState.IsValid)
             return View(model);
 
@@ -505,6 +542,8 @@ public sealed class UsersController : Controller
                     BranchId = model.BranchId,
                     Username = model.Username,
                     PasswordHash = _passwordService.Hash(model.Password),
+                    ApiUserName = isapiUser? model.ApiUsername : null,
+                    ApiSecretHash = isapiUser ? _passwordService.Hash(model.ApiPassword!) : null,
                     Address = model.Address,
                     Email = model.Email,
                     PhoneNumber = model.PhoneNumber,

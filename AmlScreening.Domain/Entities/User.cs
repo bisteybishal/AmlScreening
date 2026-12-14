@@ -35,4 +35,6 @@ public sealed class User
     public DateTime? UpdatedDate { get; set; }
 
     public string? UpdatedBy { get; set; }
+    public string? ApiUserName { get; set; }
+    public string? ApiSecretHash { get; set; }
 }

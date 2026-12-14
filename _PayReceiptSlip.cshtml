@@ -1,0 +1,159 @@
+@model Remit.DAL.sPlsSearchByPinNo_Result
+@{
+    var copyType = (ViewBag.ReceiptCopyType as string ?? "customer").ToLowerInvariant();
+    var isOfficial = copyType == "official";
+    var isDuplicate = ViewBag.Duplicate == true;
+    var copyLabel = isOfficial ? "Official" : "Customer Copy";
+    Remit.Classes.HeaderDetail header = Remit.Classes.ClsStatic.GetHeaderData(Convert.ToInt32(Model.PaidBranchId, null).ToString());
+    Remit.Classes.HeaderDetail headerForPayAgent = Remit.Classes.ClsStatic.GetHeaderData(Convert.ToInt32(Model.SendBranchId, null).ToString(), null, false);
+    string payAgentImage = "/Images/AgentLogo/" + headerForPayAgent.AgentLogo;
+    var collectedAmount = Remit.Classes.ClsStatic.CurrencyFormat((decimal)(Model.SendAmt + Model.SendCharge + Model.ServiceTax), null);
+    var serviceCharge = Remit.Classes.ClsStatic.CurrencyFormat((decimal)(Model.SendCharge + Model.ServiceTax), null);
+    var sendAmount = Remit.Classes.ClsStatic.CurrencyFormat((decimal)(Model.SendAmt), null);
+    var payAmount = Remit.Classes.ClsStatic.CurrencyFormat((decimal)(Model.PayAmt), null);
+    var nationality = isOfficial ? Model.SNationality : Model.SCountry;
+    var amountInWords = isOfficial
+        ? Remit.Classes.ClsStatic.ConvertNumbertoWords(Convert.ToInt32(Model.PayAmt)) + " ONLY"
+        : Remit.Classes.ClsStatic.ConvertNumbertoWords((decimal)(Model.PayAmt));
+    var senderAddress = string.Format("{0}, {1} {2} {3} {4}",
+        Model.SCountry, Model.SAddress, Model.SCity, Model.SDistrict, Model.SState).Trim(' ', ',');
+    var receiverAddress = isOfficial
+        ? string.Format("{0}, {1}, {2}, {3}, {4}", Model.RCountry, Model.RAddress, Model.RCity, Model.RDistrict, Model.RState).Trim(' ', ',')
+        : string.Format("{0} {1} {2}", Model.RAddress, Model.RCity, Model.RCountry).Trim();
+    Remit.Classes.HeaderDetail headerHo = Remit.Classes.ClsStatic.GetHeaderData(null);
+}
+
+<article class="receipt-slip@(isOfficial ? " receipt-slip--official" : "")">
+    <header class="receipt-slip-header">
+        <div class="receipt-slip-brand">
+            <img class="receipt-slip-logo" src="@Url.Content(Remit.Classes.ClsStatic.GetCompanyLogoVirtualPath())" height="72" alt="@Html.Raw(header.CompanyName)" />
+            <div class="receipt-slip-brand-text">
+                <h1>@Html.Raw(header.CompanyName)</h1>
+                <p><strong>@Html.Raw(header.CompanyBranch)</strong></p>
+                <p>@Html.Raw(header.CompanyAddress)</p>
+                @* <p>@Html.Raw(header.CompanyPhone)</p>
+                <p>@Html.Raw(header.CompanyEmail)</p> *@
+            </div>
+        </div>
+        <div class="receipt-slip-provider">
+            <img class="receipt-slip-provider-logo" src="@payAgentImage" height="72" alt="@Html.Raw(headerForPayAgent.CompanyName)" />
+            <div>
+                <span class="receipt-slip-provider-label">Service Provider</span>
+                <strong class="receipt-slip-provider-name">@Html.Raw(headerForPayAgent.CompanyName)</strong>
+            </div>
+        </div>
+        <div class="receipt-slip-badges">
+            <span class="receipt-slip-copy-badge">@copyLabel</span>
+            @if (isOfficial)
+            {
+                <span class="receipt-slip-purpose">To Send Money</span>
+            }
+            @if (isDuplicate)
+            {
+                <span class="receipt-slip-duplicate">Duplicate Copy</span>
+            }
+        </div>
+    </header>
+
+    <div class="receipt-slip-pin">
+        <span class="receipt-slip-pin-label">Pin Number</span>
+        <strong class="receipt-slip-pin-value">@Html.DisplayFor(m => m.PinNo)</strong>
+    </div>
+
+    <div class="receipt-slip-grid">
+        <section class="receipt-slip-section">
+            <h3>Sender</h3>
+            <dl class="receipt-slip-dl">
+                <div><dt>Local time</dt><dd>@Html.DisplayFor(m => m.SendDate)</dd></div>
+                <div><dt>Sender name</dt><dd class="receipt-slip-emphasis">@Html.DisplayFor(m => m.SName)</dd></div>
+                <div><dt>Nationality</dt><dd>@nationality</dd></div>
+                <div><dt>Sender country</dt><dd>@Html.DisplayFor(m => m.SCountry)</dd></div>
+                <div><dt>Phone / mobile</dt><dd>@Html.DisplayFor(m => m.SPhone) / @Html.DisplayFor(m => m.SMobile)</dd></div>
+                <div><dt>Address</dt><dd>@senderAddress</dd></div>
+            </dl>
+        </section>
+
+        <section class="receipt-slip-section">
+            <h3>Amounts</h3>
+            <dl class="receipt-slip-dl">
+                <div><dt>Collected amount</dt><dd class="receipt-slip-emphasis">@collectedAmount [@Html.DisplayFor(m => m.SendCurrency)]</dd></div>
+                <div><dt>Service charge</dt><dd>@serviceCharge [@Html.DisplayFor(m => m.SendCurrency)]</dd></div>
+                <div><dt>&nbsp;</dt><dd class="receipt-slip-note">(Including applicable gov. tax)</dd></div>
+                <div><dt>Send amount</dt><dd>@sendAmount [@Html.DisplayFor(m => m.SendCurrency)]</dd></div>
+                <div><dt>Rate</dt><dd>1.00 [@Html.DisplayFor(m => m.SendCurrency)] = @Html.DisplayFor(m => m.ExchangeRate) [@Html.DisplayFor(m => m.PayCurrency)]</dd></div>
+                <div><dt>Payout charges</dt><dd>0.00 [@Html.DisplayFor(m => m.PayCurrency)]</dd></div>
+            </dl>
+        </section>
+
+        <section class="receipt-slip-section receipt-slip-section--wide">
+            <h3>Receiver</h3>
+            <dl class="receipt-slip-dl receipt-slip-dl--cols">
+                <div><dt>Receiver country</dt><dd class="receipt-slip-emphasis">@Html.DisplayFor(m => m.RCountry)</dd></div>
+                <div><dt>Mode of payment</dt><dd>@Html.DisplayFor(m => m.PaymentMode)</dd></div>
+                <div><dt>Receiver name</dt><dd class="receipt-slip-emphasis">@Html.DisplayFor(m => m.RName)</dd></div>
+                <div><dt>Payout amount</dt><dd class="receipt-slip-emphasis receipt-slip-amount">@payAmount</dd></div>
+                <div><dt>Address</dt><dd>@receiverAddress</dd></div>
+                <div><dt>In words</dt><dd class="receipt-slip-words">@amountInWords</dd></div>
+                <div><dt>ID type / number / expiry</dt>
+                    <dd>
+                        @Html.DisplayFor(m => m.RIDType), @Html.DisplayFor(m => m.RIDNumber),
+                        @if (Model.RIDExpiryDate != null)
+                        {
+                            @Convert.ToDateTime(Model.RIDExpiryDate).ToString("yyyy-MM-dd")
+                        }
+                    </dd>
+                </div>
+                <div><dt>Phone / mobile</dt><dd>@Html.DisplayFor(m => m.RPhone) / @Html.DisplayFor(m => m.RMobile)</dd></div>
+                <div><dt>Payout agent</dt>
+                    <dd>
+                        @if (isOfficial)
+                        {
+                            <text>(@Html.DisplayFor(m => m.PaidAgentName))</text><br />
+                        }
+                        else
+                        {
+                            @Html.DisplayFor(m => m.PaidAgentName)
+                        }
+                        @Html.DisplayFor(m => m.PaidBranchName)
+                    </dd>
+                </div>
+            </dl>
+        </section>
+
+      @if (string.Equals(Model.PaymentMode?.Trim(), "Account Deposit", StringComparison.OrdinalIgnoreCase) ||
+     string.Equals(Model.PaymentMode?.Trim(), "A", StringComparison.OrdinalIgnoreCase))
+       // (Model.ACNumberType == "Account Deposit")
+        {
+            <section class="receipt-slip-section receipt-slip-section--wide">
+                <h3>Bank details</h3>
+                <dl class="receipt-slip-dl receipt-slip-dl--cols">
+                    <div><dt>Bank name</dt><dd>@Html.DisplayFor(m => m.BankName)</dd></div>
+                    <div><dt>Branch name</dt><dd>@Html.DisplayFor(m => m.BankBranchName) (@Html.DisplayFor(m => m.BankBranchDistrict))</dd></div>
+                    <div><dt>A/C number</dt><dd>@Html.DisplayFor(m => m.ACNumber)</dd></div>
+                </dl>
+            </section>
+        }
+    </div>
+
+    <div class="receipt-slip-support">
+        <strong>Customer support:</strong> @Html.Raw(header.CompanyName), @Html.Raw(headerHo.CompanyPhone)
+    </div>
+
+    <footer class="receipt-slip-signatures@(isOfficial ? " receipt-slip-signatures--three" : "")">
+        <div class="receipt-slip-signature">
+            <span class="receipt-slip-signature-line"></span>
+            <span>Customer signature</span>
+        </div>
+        <div class="receipt-slip-signature">
+            <span class="receipt-slip-signature-line"></span>
+            <span>Counter staff: <strong>@Html.DisplayFor(m => m.PaidBy)</strong></span>
+        </div>
+        @if (isOfficial)
+        {
+            <div class="receipt-slip-signature">
+                <span class="receipt-slip-signature-line"></span>
+                <span>Approved by</span>
+            </div>
+        }
+    </footer>
+</article>

@@ -222,6 +222,7 @@ public static class AmlRecordOptions
         "PEP International",
         "EU Sanctions",
         "UN Sanctions",
+        "OFAC",
         "CIB",
         "Other List"
     ];

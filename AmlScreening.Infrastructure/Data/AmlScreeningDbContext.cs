@@ -714,13 +714,14 @@ public sealed class AmlScreeningDbContext
             entity =>
             {
                 entity.ToTable(
-                    "AmlTransactions",
-                    "dbo");
+                    "Transactions",
+                    "dbo");               
 
 
                 entity.HasKey(
                     x => x.Id);
 
+                entity.Property(x => x.Id).HasConversion(id => (long)id, id => checked((int)id)).HasColumnType("bigint").ValueGeneratedOnAdd();
 
                 entity.HasIndex(
                         x => new
@@ -732,7 +733,7 @@ public sealed class AmlScreeningDbContext
                     .IsUnique()
 
                     .HasDatabaseName(
-                        "UX_AmlTransactions_Partner_Reference")
+                        "UX_Transactions_Partner_Reference")
 
                     .HasFilter(
                         "[DeleteFg] = 'N'");
@@ -767,38 +768,8 @@ public sealed class AmlScreeningDbContext
 
 
                 entity.Property(
-                        x => x.OriginCountry)
-                    .HasMaxLength(100);
-
-
-                entity.Property(
-                        x => x.DestinationCountry)
-                    .HasMaxLength(100);
-
-
-                entity.Property(
-                        x => x.Channel)
-                    .HasMaxLength(50);
-
-
-                entity.Property(
                         x => x.Status)
                     .HasMaxLength(30);
-
-
-                entity.Property(
-                        x => x.CorrelationId)
-                    .HasMaxLength(100);
-
-
-                entity.Property(
-                        x => x.Decision)
-                    .HasMaxLength(20);
-
-
-                entity.Property(
-                        x => x.RiskLevel)
-                    .HasMaxLength(20);
 
 
                 entity.Property(
@@ -806,23 +777,57 @@ public sealed class AmlScreeningDbContext
                     .HasMaxLength(30);
 
 
-                entity.Property(
-                        x => x.DecisionReasons)
-                    .HasMaxLength(2000);
+                entity.Property(x => x.SenderCountry)
+                    .HasMaxLength(100)
+                    .IsRequired();
 
+                entity.Property(x => x.ReceiverCountry)
+                    .HasMaxLength(100)
+                    .IsRequired();
 
-                entity.Property(
-                        x => x.PurposeCode)
-                    .HasMaxLength(50);
+                entity.Property(x => x.SenderAgent)
+                    .HasMaxLength(100)
+                    .IsRequired();
 
+                entity.Property(x => x.SenderDateOfBirth)
+                    .HasColumnType("date");
 
-                entity.Property(
-                        x => x.RelationshipCode)
-                    .HasMaxLength(50);
+                entity.Property(x => x.ReceiverDateOfBirth)
+                    .HasColumnType("date");
 
+                entity.Property(x => x.SenderAddress)
+                    .HasMaxLength(300);
 
-                ConfigureCommonFields(
-                    entity);
+                entity.Property(x => x.ReceiverAddress)
+                    .HasMaxLength(300);
+
+                entity.Property(x => x.SenderIdentificationNumber)
+                    .HasMaxLength(100);
+
+                entity.Property(x => x.PurposeOfRemittance)
+                    .HasMaxLength(200)
+                    .IsRequired();
+
+                //entity.Property(x => x.SenderReference)
+                //    .HasMaxLength(100)
+                //    .IsRequired();
+
+                //entity.Property(x => x.ReceiverReference)
+                //    .HasMaxLength(100)
+                //    .IsRequired();
+
+                ConfigureCommonFields(entity);
+
+                // Properties that DO NOT exist in dbo.Transactions
+                entity.Ignore(x => x.CreatedBy);
+                entity.Ignore(x => x.DeleteBy);
+                entity.Ignore(x => x.DeleteDate);
+                entity.Ignore(x => x.IsActive);
+                entity.Ignore(x => x.RowVersion);
+                entity.Ignore(x => x.UpdatedBy);
+                entity.Ignore(x => x.UpdatedDate);
+                entity.Ignore(x => x.RowVersion);
+
 
 
                 entity.HasQueryFilter(

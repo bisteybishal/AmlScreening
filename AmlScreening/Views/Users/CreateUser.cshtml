@@ -21,58 +21,128 @@
     <input asp-for="PartnerId" type="hidden" />
     <input asp-for="BranchId" type="hidden" />
 
-    <div asp-validation-summary="All" class="text-danger"></div>
+    <div asp-validation-summary="All"
+         class="text-danger"></div>
 
     <div class="mb-3">
         <label asp-for="Username" class="form-label"></label>
         <input asp-for="Username"
                class="form-control"
                autocomplete="off" />
+        <span asp-validation-for="Username"
+              class="text-danger"></span>
     </div>
 
     <div class="mb-3">
         <label asp-for="Address" class="form-label"></label>
-        <textarea asp-for="Address" class="form-control"></textarea>
+        <textarea asp-for="Address"
+                  class="form-control"></textarea>
     </div>
 
     <div class="mb-3">
         <label asp-for="Email" class="form-label"></label>
         <input asp-for="Email" class="form-control" />
+        <span asp-validation-for="Email"
+              class="text-danger"></span>
     </div>
 
     <div class="mb-3">
-        <label asp-for="PhoneNumber" class="form-label"></label>
-        <input asp-for="PhoneNumber" class="form-control" />
+        <label asp-for="PhoneNumber"
+               class="form-label"></label>
+        <input asp-for="PhoneNumber"
+               class="form-control" />
     </div>
 
+    <!-- Regular credentials: always visible -->
     <div class="mb-3">
-        <label asp-for="Password" class="form-label"></label>
+        <label asp-for="Password"
+               class="form-label"></label>
         <input asp-for="Password"
+               type="password"
                class="form-control"
                autocomplete="new-password" />
+        <span asp-validation-for="Password"
+              class="text-danger"></span>
     </div>
 
     <div class="mb-3">
-        <label asp-for="ConfirmPassword" class="form-label"></label>
+        <label asp-for="ConfirmPassword"
+               class="form-label"></label>
         <input asp-for="ConfirmPassword"
+               type="password"
                class="form-control"
                autocomplete="new-password" />
+        <span asp-validation-for="ConfirmPassword"
+              class="text-danger"></span>
     </div>
 
+    <!-- Extra credentials for API_USER -->
+    <div id="apiCredentials" style="display:none">
+        <h5>API Credentials</h5>
+
+        <div class="mb-3">
+            <label asp-for="ApiUsername"
+                   class="form-label"></label>
+            <input asp-for="ApiUsername"
+                   class="form-control"
+                   autocomplete="off"
+                   disabled />
+            <span asp-validation-for="ApiUsername"
+                  class="text-danger"></span>
+        </div>
+
+        <div class="mb-3">
+            <label asp-for="ApiPassword"
+                   class="form-label"></label>
+            <input asp-for="ApiPassword"
+                   type="password"
+                   class="form-control"
+                   autocomplete="new-password"
+                   disabled />
+            <span asp-validation-for="ApiPassword"
+                  class="text-danger"></span>
+        </div>
+
+        <div class="mb-3">
+            <label asp-for="ConfirmApiPassword"
+                   class="form-label"></label>
+            <input asp-for="ConfirmApiPassword"
+                   type="password"
+                   class="form-control"
+                   autocomplete="new-password"
+                   disabled />
+            <span asp-validation-for="ConfirmApiPassword"
+                  class="text-danger"></span>
+        </div>
+
+        <p class="text-muted">
+            API_USER credentials are used by ScreeningApi.
+            Portal login is not permitted for this role.
+        </p>
+    </div>
+
+    <!-- Roles -->
     <fieldset class="mb-3">
         <legend class="fs-6">Roles</legend>
 
         @foreach (var role in Model.Roles)
         {
+            var isApiRole = string.Equals(
+                role.RoleName,
+                "API_USER",
+                StringComparison.OrdinalIgnoreCase);
+
             <div class="form-check">
                 <input type="checkbox"
                        name="SelectedRoleIds"
                        value="@role.RoleId"
                        id="role_@role.RoleId"
                        checked="@Model.SelectedRoleIds.Contains(role.RoleId)"
+                       data-api-role="@(isApiRole ? "true" : "false")"
                        class="form-check-input" />
 
-                <label for="role_@role.RoleId" class="form-check-label">
+                <label for="role_@role.RoleId"
+                       class="form-check-label">
                     @role.RoleName
                 </label>
             </div>
@@ -80,11 +150,17 @@
     </fieldset>
 
     <div class="form-check mb-3">
-        <input asp-for="IsActive" class="form-check-input" />
-        <label asp-for="IsActive" class="form-check-label">Active</label>
+        <input asp-for="IsActive"
+               class="form-check-input" />
+        <label asp-for="IsActive"
+               class="form-check-label">
+            Active
+        </label>
     </div>
 
-    <button type="submit" class="btn btn-primary">Create user</button>
+    <button type="submit" class="btn btn-primary">
+        Create user
+    </button>
 
     <a asp-action="BranchUsers"
        asp-route-partnerId="@Model.PartnerId"
@@ -96,4 +172,51 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            const apiRole = document.querySelector(
+                'input[name="SelectedRoleIds"][data-api-role="true"]'
+            );
+
+            const allRoles = document.querySelectorAll(
+                'input[name="SelectedRoleIds"]'
+            );
+
+            const apiSection =
+                document.getElementById("apiCredentials");
+
+            if (!apiRole || !apiSection) return;
+
+            function toggleApiFields() {
+                const selected = apiRole.checked;
+
+                apiSection.style.display =
+                    selected ? "block" : "none";
+
+                apiSection.querySelectorAll("input")
+                    .forEach(function (input) {
+                        input.disabled = !selected;
+
+                        if (!selected) {
+                            input.value = "";
+                        }
+                    });
+
+                allRoles.forEach(function (role) {
+                    if (role !== apiRole) {
+                        if (selected) role.checked = false;
+                        role.disabled = selected;
+                    }
+                });
+            }
+
+            apiRole.addEventListener(
+                "change",
+                toggleApiFields
+            );
+
+            toggleApiFields();
+        });
+    </script>
 }

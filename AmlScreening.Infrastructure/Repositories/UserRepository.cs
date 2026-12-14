@@ -1411,7 +1411,7 @@ public sealed class UserRepository
                     U.BranchId =
                     @BranchId
                 )
-
+                and U.IsActive=1
             ORDER BY
                 P.PartnerName,
                 B.BranchName,
@@ -1810,6 +1810,8 @@ public sealed class UserRepository
                             BranchId,
                             Username,
                             PasswordHash,
+                            ApiUsername,
+                            ApiSecretHash,
                             Address,
                             Email,
                             PhoneNumber,
@@ -1824,6 +1826,8 @@ public sealed class UserRepository
                             @BranchId,
                             @Username,
                             @PasswordHash,
+                            @ApiUserName,
+                            @ApiSecretHash,
                             @Address,
                             @Email,
                             @PhoneNumber,

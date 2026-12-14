@@ -1,5 +1,6 @@
 using AmlScreening.Application;
 using AmlScreening.Infrastructure;
+using AmlScreening.Portal.Api;
 using AmlScreening.Portal.Extension;
 using AmlScreening.Portal.Helper;
 using AmlScreening.Portal.Services;
@@ -32,7 +33,7 @@ builder.Services.AddScoped<DropdownHelper>();
 builder.Services.AddScoped<PortalCookieEvents>();
 
 
-builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+var authentication = builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
 
     .AddCookie(options =>
     {
@@ -46,6 +47,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.SlidingExpiration = true;
         options.EventsType = typeof(PortalCookieEvents);
     });
+TransactionApi.AddAuthentication(authentication, builder.Configuration);
 builder.Services.AddAuthorization(options =>
 {
     foreach (var permission in AppPermissions.All)
@@ -127,6 +129,7 @@ app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
 app.MapStaticAssets();
+app.MapTransactionApi();
 
 app.MapControllerRoute(
     name: "default",

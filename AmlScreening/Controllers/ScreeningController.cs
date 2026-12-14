@@ -39,9 +39,9 @@ namespace AmlScreening.Portal.Controllers
             };
             if (searchName.Length == 0)
                 return PartialView("_SearchResults", model);
-            if (searchName.Length > 250)
+            if (searchName.Length > 200)
             {
-                ModelState.AddModelError(string.Empty, "Enter at most 250 characters.");
+                ModelState.AddModelError(string.Empty, "Enter at most 200 characters.");
                 return PartialView("_SearchResults", model);
             }
             try
@@ -93,17 +93,28 @@ namespace AmlScreening.Portal.Controllers
             var result = new List<ScreeningSearchResultsViewModel>();
             if (string.IsNullOrWhiteSpace(name))
             {
-                ModelState.AddModelError(string.Empty, "Enter names using no more than 5,000 characters.");
+                ModelState.AddModelError(
+                    string.Empty,
+                    "Enter at least one name.");
+
                 return PartialView("_MultipleSearchResults", result);
             }
-            //split by comma or new line ,never by spaces
+            if (name.Length > 5000)
+            {
+                ModelState.AddModelError(
+                    string.Empty,
+                    "Enter no more than 5,000 characters.");
+
+                return PartialView("_MultipleSearchResults", result);
+            }
+            // Split names by commas, not by spaces.
             var names = name.Split(',', StringSplitOptions.RemoveEmptyEntries)
                 .Select(x => x.Trim())
                 .Where(x => x.Length > 0)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
 
-            if (names.Length == 0)
+            if (names.Length == 0 || names.Length > 20)
             {
                 ModelState.AddModelError(
            string.Empty,
@@ -111,10 +122,19 @@ namespace AmlScreening.Portal.Controllers
 
                 return PartialView("_MultipleSearchResults", result);
             }
+            if (names.Any(x => x.Length > 200))
+            {
+                ModelState.AddModelError(
+                    string.Empty,
+                    "Each name must contain no more than 200 characters.");
+
+                return PartialView("_MultipleSearchResults", result);
+            }
             try
             {
                 foreach (var searchname in names)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     var records = await _repository.FindMatchNameAsync(searchname, cancellationToken);
                     result.Add(new ScreeningSearchResultsViewModel
                     {
@@ -126,7 +146,13 @@ namespace AmlScreening.Portal.Controllers
                 }
                 return PartialView("_MultipleSearchResults", result);
             }
-           
+            catch (OperationCanceledException)
+     when (cancellationToken.IsCancellationRequested)
+            {
+                // Browser cancelled the previous search.
+                // This is expected and should not be logged.
+                return new EmptyResult();
+            }
             catch (Exception ex)
             {
                 var errorId = await LogErrorAsync(

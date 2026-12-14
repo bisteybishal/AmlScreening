@@ -66,10 +66,14 @@
         results.setAttribute("aria-busy", "true");
 
         // Single-name live search waits until typing pauses.
-        timer = setTimeout(
-            () => search(name, url, version),
-            immediate ? 0 : 300
-        );
+        if (immediate) {
+            void search(name, url, version);
+        } else {
+            timer = setTimeout(
+                () => search(name, url, version),
+                500
+            );
+        }
     }
 
     async function search(name, url, version) {
@@ -141,6 +145,10 @@
             status.textContent =
                 "Search is temporarily unavailable. Please try again.";
         } finally {
+            if (activeRequest === controller) {
+                activeRequest = null;
+            }
+
             if (version === requestVersion) {
                 results.setAttribute("aria-busy", "false");
             }

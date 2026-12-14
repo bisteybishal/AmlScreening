@@ -20,32 +20,66 @@ public sealed class Customer : BaseEntity, IPartnerOwnedEntity
     public string RiskLevel { get; set; } = "LOW";
 }
 
-public sealed class AmlTransaction : BaseEntity, IPartnerOwnedEntity
-{
-    public int PartnerId { get; set; }
-    public string TransactionReference { get; set; } = string.Empty;
-    public int CustomerId { get; set; }
-    public string SenderName { get; set; } = string.Empty;
-    public string ReceiverName { get; set; } = string.Empty;
-    public decimal Amount { get; set; }
-    public string Currency { get; set; } = "NPR";
-    public string OriginCountry { get; set; } = string.Empty;
-    public string DestinationCountry { get; set; } = string.Empty;
-    public string Channel { get; set; } = string.Empty;
-    public DateTime TransactionDate { get; set; } = DateTime.UtcNow;
-    public string Status { get; set; } = "NEW";
-    public string? CorrelationId { get; set; }
-    public string? Decision { get; set; }
-    public int? RiskScore { get; set; }
-    public string? RiskLevel { get; set; }
-    public string? ScreeningStatus { get; set; }
-    public string? DecisionReasons { get; set; }
-    public DateTime? EvaluatedDate { get; set; }
 
-    public string PurposeCode { get; set; } = string.Empty;
-    public int RegisteredReceiverCount { get; set; }
-    public string RelationshipCode { get; set; } = string.Empty;
+public sealed class AmlTransaction
+    : BaseEntity, IPartnerOwnedEntity
+{
+    // Partner information
+    public int PartnerId { get; set; }
+    public int BranchId { get; set; }
+
+    // Transaction information
+    public string TransactionReference { get; set; } = "";
+
+    public decimal Amount { get; set; }
+
+    public string Currency { get; set; } = "NPR";
+
+    public DateTime TransactionDate { get; set; }
+        = DateTime.UtcNow;
+
+    // Sender
+    public string SenderName { get; set; } = "";
+
+    public string SenderCountry { get; set; } = "";
+
+    public string SenderAgent { get; set; } = "";
+
+    public DateTime? SenderDateOfBirth { get; set; }
+
+    public string? SenderAddress { get; set; }
+
+    public string? SenderIdentificationNumber { get; set; }
+
+    // Receiver
+    public string ReceiverName { get; set; } = "";
+
+    public string ReceiverCountry { get; set; } = "";
+
+    public DateTime? ReceiverDateOfBirth { get; set; }
+
+    public string? ReceiverAddress { get; set; }
+
+    // Remittance purpose
+    public string PurposeOfRemittance { get; set; } = "";
+
+    // Stable identities for daily aggregation
+    //public string SenderReference { get; set; } = "";
+
+    //public string ReceiverReference { get; set; } = "";
+
+    // Processing status
+    public string Status { get; set; } = "RECEIVED";
+
+    public string ScreeningStatus { get; set; } = "PENDING";
+
+    // Screening indicators
+    public bool TtrMatched { get; set; }
+
+
+    public bool OfacMatched { get; set; }
 }
+
 
 public sealed class ScreeningMatch : BaseEntity, IPartnerOwnedEntity
 {

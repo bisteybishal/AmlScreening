@@ -137,8 +137,21 @@ public sealed class CreateUserViewModel
     [Required]
     [DataType(DataType.Password)]
     [Compare(nameof(Password), ErrorMessage = "Passwords do not match.")]
-    [Display(Name = "Confirm password")]
+    [Display(Name = "Confirm Password")]
     public string ConfirmPassword { get; set; } = string.Empty;
+
+
+    [StringLength(100)]
+    [Display(Name = "API Username")]
+    public string? ApiUsername { get; set; }
+
+    [DataType(DataType.Password)]
+    [Display(Name ="API Password")]
+    public string? ApiPassword { get; set; }
+
+    [DataType(DataType.Password)]
+    [Display(Name = "Confirm API Password")]
+    public string? ConfirmApiPassword { get; set; }
 
     public bool IsActive { get; set; } = true;
 
