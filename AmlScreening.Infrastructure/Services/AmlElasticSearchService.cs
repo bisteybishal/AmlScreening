@@ -28,7 +28,7 @@ namespace AmlScreening.Infrastructure.Services
         }
         public  Task<AmlElasticSearchResult?> SearchIdsAsync(string search, string? recordType, bool? isActive, CancellationToken cancellationToken = default)
         {
-            return  ValidateCoreAsync(search, recordType, true, Screening: false, cancellationToken: cancellationToken);
+            return  ValidateCoreAsync(search, recordType, isActive, Screening: false, cancellationToken: cancellationToken);
         }
 
         public  Task<AmlElasticSearchResult?> SearchScreeningNameAsync(string name, CancellationToken cancellationToken = default)
