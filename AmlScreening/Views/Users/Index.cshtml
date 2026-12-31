@@ -1,95 +1,341 @@
 @model AmlScreening.Portal.ViewModels.UsersPageViewModel
+
 @{
-    ViewData["Title"] = "Users";
+    ViewData["Title"] = "User Management";
+    ViewData["WorkspaceKey"] = "Users";
+    ViewData["WorkspaceUrl"] =
+        Url.Action("Index", "Users");
 }
 
 @section Styles {
-    <link rel="stylesheet" href="~/css/aml-records.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/css/users.css" asp-append-version="true" />
+    <link rel="stylesheet"
+          href="~/css/users.css"
+          asp-append-version="true" />
 }
 
 <section class="users-heading">
-    <div><h1>User Management</h1><p>Create accounts and review access to the AML screening portal.</p></div>
-    @if (User.HasClaim(AppPermissions.ClaimType, AppPermissions.UsersCreate))
-    {
-        <a class="users-primary-button" asp-action="Create"><i class="bi bi-person-plus"></i> Add User</a>
-    }
+
+    <div>
+        <h1>User Management</h1>
+
+        <p>
+            Manage partners, branches and portal users.
+        </p>
+    </div>
+
+
+    <a asp-action="CreatePartner"
+       class="users-primary-button">
+
+        <i class="bi bi-building-add"></i>
+
+        Add Partner
+    </a>
+
 </section>
 
-@if (TempData["SuccessMessage"] is string message)
+
+@if (TempData["SuccessMessage"] is string success)
 {
-    <div class="users-alert"><i class="bi bi-check-circle-fill"></i>@message</div>
+    <div class="alert alert-success">
+        @success
+    </div>
 }
-@if (TempData["ErrorMessage"] is string errorMessage)
-{
-    <div class="users-alert error" role="alert"><i class="bi bi-exclamation-triangle-fill"></i>@errorMessage</div>
-}
+
 @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
 {
-    <div class="users-alert error" role="alert"><i class="bi bi-exclamation-triangle-fill"></i>@Model.ErrorMessage</div>
+    <div class="alert alert-danger">
+        @Model.ErrorMessage
+    </div>
 }
 
-<section class="users-summary" aria-label="User summary">
-    <article><span class="teal"><i class="bi bi-people"></i></span><div><small>Total Users</small><strong>@Model.TotalUsers</strong></div></article>
-    <article><span class="green"><i class="bi bi-person-check"></i></span><div><small>Active Users</small><strong>@Model.ActiveUsers</strong></div></article>
-    <article><span class="gray"><i class="bi bi-person-dash"></i></span><div><small>Inactive Users</small><strong>@Model.InactiveUsers</strong></div></article>
-    <article><span class="blue"><i class="bi bi-shield-lock"></i></span><div><small>Administrators</small><strong>@Model.Administrators</strong></div></article>
-</section>
 
-<section class="users-panel">
-    <div class="users-panel-title"><div><h2>Portal users</h2><p>Accounts currently registered in the system.</p></div><span>@Model.TotalUsers user@(Model.TotalUsers == 1 ? "" : "s")</span></div>
+<div class="row g-3 mb-3">
+
+    <div class="col-md-3">
+
+        <div class="card h-100">
+            <div class="card-body">
+
+                <small class="text-muted">
+                    Total Partners
+                </small>
+
+                <h3 class="mb-0">
+                    @Model.TotalPartners
+                </h3>
+
+            </div>
+        </div>
+
+    </div>
+
+
+    <div class="col-md-3">
+
+        <div class="card h-100">
+            <div class="card-body">
+
+                <small class="text-muted">
+                    Active Partners
+                </small>
+
+                <h3 class="mb-0">
+                    @Model.ActivePartners
+                </h3>
+
+            </div>
+        </div>
+
+    </div>
+
+
+    <div class="col-md-3">
+
+        <div class="card h-100">
+            <div class="card-body">
+
+                <small class="text-muted">
+                    Inactive Partners
+                </small>
+
+                <h3 class="mb-0">
+                    @Model.IActivePartners
+                </h3>
+
+            </div>
+        </div>
+
+    </div>
+
+
+    <div class="col-md-3">
+
+        <div class="card h-100">
+            <div class="card-body">
+
+                <small class="text-muted">
+                    Total Users
+                </small>
+
+                <h3 class="mb-0">
+                    @Model.TotalUsers
+                </h3>
+
+            </div>
+        </div>
+
+    </div>
+
+</div>
+
+
+<section class="card">
+
+    <div class="card-header bg-white">
+
+        <h5 class="mb-1">
+            Partners
+        </h5>
+
+        <small class="text-muted">
+            Click Partner ID or Partner Name to edit.
+        </small>
+
+    </div>
+
+
     <div class="table-responsive">
-        <table class="users-table">
-            <thead><tr><th>Sno</th><th>User</th><th>Username</th><th>Role</th><th>Status</th><th>Last Login</th><th>Created</th></tr></thead>
+
+        <table class="table table-hover align-middle mb-0">
+
+            <thead class="table-light">
+
+                <tr>
+                    <th>SNo</th>
+                    <th>ID</th>
+                    <th>Partner Name</th>
+                    <th>Address</th>
+                    <th>Email</th>
+                    <th>Phone Number</th>
+                    <th>Country</th>
+                    <th>Status</th>
+                    <th>Created</th>
+                    <th>Action</th>
+                </tr>
+
+            </thead>
+
             <tbody>
-                @if (Model.Users.Count == 0)
+
+                @if (Model.Partners.Count == 0)
                 {
-                    <tr><td colspan="7"><div class="users-empty"><i class="bi bi-people"></i><strong>No users found</strong><span>Create the first portal user.</span></div></td></tr>
+                    <tr>
+                        <td colspan="9"
+                            class="text-center py-5">
+
+                            No partners found.
+
+                        </td>
+                    </tr>
                 }
                 else
                 {
-                    @for (int i = 0; i < Model.Users.Count; i++)
+                    @for (var i = 0;
+                          i < Model.Partners.Count;
+                          i++)
                     {
-                        var user = Model.Users[i];
+                        var partner =
+                            Model.Partners[i];
+
+                        var sno =
+                            ((Model.Page - 1)
+                                * Model.PageSize)
+                            + i
+                            + 1;
+
                         <tr>
-                            <td>@(((Model.Page - 1) * Model.PageSize) + i + 1)</td>
+
                             <td>
-                                <div class="users-person">
-                                    @if (User.HasClaim(AppPermissions.ClaimType, AppPermissions.RolesManage) &&
-                                         !user.RoleName.Equals("Admin", StringComparison.OrdinalIgnoreCase))
-                                    {
-                                        <a class="user-permission-link" asp-action="Access" asp-route-id="@user.UserId">@user.FullName</a>
-                                    }
-                                    else
-                                    {
-                                        <strong>@user.FullName</strong>
-                                    }
-                                </div>
+                                @sno
                             </td>
-                            <td>@user.Username</td>
-                            <td><span class="users-role">@user.RoleName</span></td>
-                            <td><span class="users-status @(user.IsActive ? "active" : "inactive")"><i></i>@(user.IsActive ? "Active" : "Inactive")</span></td>
-                            <td>@(user.LastLoginDate?.ToString("dd MMM yyyy, hh:mm tt") ?? "Never")</td>
-                            <td>@user.CreatedDate.ToString("dd MMM yyyy")</td>
+
+
+                            <td>
+
+                                <a asp-action="EditPartner"
+                                   asp-route-partnerId="@partner.PartnerId"
+                                   class="fw-semibold text-decoration-none">
+
+                                    @partner.PartnerId
+
+                                </a>
+
+                            </td>
+
+
+                            <td>
+
+                                <a asp-action="EditPartner"
+                                   asp-route-partnerId="@partner.PartnerId"
+                                   class="fw-semibold text-decoration-none">
+
+                                    @partner.PartnerName
+
+                                </a>
+
+                            </td>
+
+
+                            <td>
+                                @partner.Address
+                            </td>
+
+
+                            <td>
+                                @partner.Email
+                            </td>
+
+
+                            <td>
+                                @partner.PhoneNumber
+                            </td>
+
+                            <td>
+                                @partner.Country
+                            </td>
+
+
+                            <td>
+
+                                @if (partner.IsActive)
+                                {
+                                    <span class="badge bg-success">
+                                        Active
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">
+                                        Inactive
+                                    </span>
+                                }
+
+                            </td>
+
+
+                            <td>
+                                @partner.CreatedDate.ToString(
+                                    "dd MMM yyyy")
+                            </td>
+
+
+                            <td>
+
+                                <a asp-action="PartnerBranchesDetail"
+                                   asp-route-partnerId="@partner.PartnerId"
+                                   class="btn btn-sm btn-outline-primary">
+
+                                    <i class="bi bi-diagram-3"></i>
+
+                                    Branch
+
+                                </a>
+
+                            </td>
+
                         </tr>
                     }
                 }
-            </tbody>
-        </table>
-    </div>
-</section>
 
-@if (Model.TotalPages > 1)
-{
-    <nav class="records-pagination mt-3" aria-label="Users pagination">
-        <span>Page @Model.Page of @Model.TotalPages</span>
-        <div>
-            <a class="page-button @(Model.HasPreviousPage ? "" : "disabled")" asp-action="Index" asp-route-page="@(Model.Page - 1)" aria-disabled="@(!Model.HasPreviousPage)"><i class="bi bi-chevron-left"></i> Previous</a>
-            @for (var pageNumber = 1; pageNumber <= Model.TotalPages; pageNumber++)
-            {
-                <a class="page-number @(pageNumber == Model.Page ? "active" : "")" asp-action="Index" asp-route-page="@pageNumber">@pageNumber</a>
-            }
-            <a class="page-button @(Model.HasNextPage ? "" : "disabled")" asp-action="Index" asp-route-page="@(Model.Page + 1)" aria-disabled="@(!Model.HasNextPage)">Next <i class="bi bi-chevron-right"></i></a>
+            </tbody>
+
+        </table>
+
+    </div>
+
+
+    @if (Model.TotalPages > 1)
+    {
+        <div class="card-footer bg-white">
+
+            <div class="d-flex justify-content-between">
+
+                <span>
+                    Page @Model.Page of @Model.TotalPages
+                </span>
+
+
+                <div class="d-flex gap-2">
+
+                    @if (Model.Page > 1)
+                    {
+                        <a asp-action="Index"
+                           asp-route-page="@(Model.Page - 1)"
+                           class="btn btn-sm btn-outline-secondary">
+
+                            Previous
+
+                        </a>
+                    }
+
+
+                    @if (Model.Page < Model.TotalPages)
+                    {
+                        <a asp-action="Index"
+                           asp-route-page="@(Model.Page + 1)"
+                           class="btn btn-sm btn-outline-secondary">
+
+                            Next
+
+                        </a>
+                    }
+
+                </div>
+
+            </div>
+
         </div>
-    </nav>
-}
+    }
+
+</section>

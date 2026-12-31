@@ -34,8 +34,15 @@ document.addEventListener("DOMContentLoaded", function () {
     const userKey = tabContainer.dataset.userKey || "anonymous";
     const storageKey = `aml-workspace-tabs-${userKey}`;
     const dashboardUrl = tabContainer.dataset.dashboardUrl;
+
     const currentUrl = tabContainer.dataset.currentUrl;
     const currentTitle = tabContainer.dataset.currentTitle || "Page";
+    const workspaceKey =
+        tabContainer.dataset.workspaceKey || currentUrl;
+
+    const workspaceUrl =
+        tabContainer.dataset.workspaceUrl || currentUrl;
+
     const isDashboard = tabContainer.dataset.isDashboard === "true";
 
     function getTabs() {
@@ -48,21 +55,41 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     function saveTabs(tabs) {
-        sessionStorage.setItem(storageKey, JSON.stringify(tabs));
+        try { sessionStorage.setItem(storageKey, JSON.stringify(tabs)); } catch { /* Storage may be disabled. */ }
     }
 
-    let tabs = getTabs();
+    // A browser refresh starts a fresh workspace. Normal navigation retains tabs.
+    const navigation = performance.getEntriesByType("navigation")[0];
+    const isReload = navigation?.type === "reload";
+    let tabs = isReload ? [] : getTabs();
+    if (isReload) {
+        saveTabs([]);
+        // Dashboard is the only permanent tab after any browser reload.
+        if (!isDashboard) {
+            window.location.replace(dashboardUrl);
+            return;
+        }
+    }
 
     // Dashboard is permanent. Every other MVC page becomes a closable tab.
     if (!isDashboard) {
-        const existingTab = tabs.find(tab => tab.url === currentUrl);
+        const existingTab =
+            tabs.find(tab =>
+                tab.key === workspaceKey);
 
         if (existingTab) {
             existingTab.title = currentTitle;
-        } else {
-            tabs.push({ title: currentTitle, url: currentUrl });
+            existingTab.currentUrl = currentUrl;
+            existingTab.url = workspaceUrl;
         }
-
+        else {
+            tabs.push({
+                key: workspaceKey,
+                title: currentTitle,
+                url: workspaceUrl,
+                currentUrl: currentUrl
+            });
+        }
         // Keep the tab strip manageable on smaller screens.
         tabs = tabs.slice(-8);
         saveTabs(tabs);
@@ -75,13 +102,13 @@ document.addEventListener("DOMContentLoaded", function () {
             const tabElement = document.createElement("div");
             tabElement.className = "workspace-tab closable-tab";
 
-            if (!isDashboard && tab.url === currentUrl) {
+            if (!isDashboard && tab.key === workspaceKey) {
                 tabElement.classList.add("active");
             }
 
             const link = document.createElement("a");
             link.className = "workspace-tab-link";
-            link.href = tab.url;
+            link.href = tab.currentUrl || tab.url;
             link.textContent = tab.title;
 
             const closeButton = document.createElement("button");
@@ -94,8 +121,8 @@ document.addEventListener("DOMContentLoaded", function () {
                 event.preventDefault();
                 event.stopPropagation();
 
-                const closingCurrentTab = !isDashboard && tab.url === currentUrl;
-                tabs = tabs.filter(existingTab => existingTab.url !== tab.url);
+                const closingCurrentTab = !isDashboard && tab.key === workspaceKey;
+                tabs = tabs.filter(existingTab => existingTab.key !== tab.key);
                 saveTabs(tabs);
 
                 if (closingCurrentTab) {
@@ -113,3 +140,5 @@ document.addEventListener("DOMContentLoaded", function () {
 
     renderTabs();
 });
+
+

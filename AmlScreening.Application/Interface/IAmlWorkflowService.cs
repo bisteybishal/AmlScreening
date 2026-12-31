@@ -15,7 +15,7 @@ public interface IAmlWorkflowService
 
     Task<IReadOnlyList<AmlTransaction>> GetTransactionsAsync();
     Task<AmlTransactionDetails?> GetTransactionDetailsAsync(int id);
-    Task<int> CreateTransactionAsync(AmlTransaction transaction);
+    //Task<int> CreateTransactionAsync(AmlTransaction transaction);
     Task<AmlEvaluationResult?> EvaluateAsync(int transactionId);
 
     Task<IReadOnlyList<ComplianceAlert>> GetAlertsAsync();

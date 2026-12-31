@@ -1,169 +1,427 @@
-﻿using AmlScreening.Application.Interface.Repositories;
+﻿using AmlScreening.Application.Interface;
+using AmlScreening.Application.Interface.Repositories;
+using AmlScreening.Application.Security;
 using AmlScreening.Domain.Entities.Compliance;
-using AmlScreening.Application.Interface;
-using AmlScreening.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
+using AmlScreening.Infrastructure.Persistence;
+using Dapper;
+using Microsoft.VisualBasic;
+using System.Data;
 
 namespace AmlScreening.Infrastructure.Repositories
 {
     public sealed class ComplianceRuleRepository : IComplianceRuleRepository
     {
-        private readonly AmlScreeningDbContext _dbcontext;
         private readonly ICurrentUserContext _currentUser;
-        public ComplianceRuleRepository(
-            AmlScreeningDbContext dbContext,
-            ICurrentUserContext currentUser)
-        {
-            _dbcontext = dbContext;
-            _currentUser = currentUser;
+        private readonly IDBConnectionFactory _dBConnectionFactory;
 
+        public ComplianceRuleRepository(ICurrentUserContext currentUser, IDBConnectionFactory dBConnectionFactory)
+        {
+            _currentUser = currentUser;
+            _dBConnectionFactory = dBConnectionFactory;
         }
+
         public async Task<IReadOnlyList<ComplianceRule>> GetAllAsync()
         {
-            EnsureSignedIn();
-            return await _dbcontext.ComplianceRules.AsNoTracking().OrderBy(x => x.RuleType).ThenBy(x => x.RuleName).ToListAsync();
+            EnsurePartnerContext();
+            using var connection = _dBConnectionFactory.CreateConnection();
+            var rows = await connection.QueryAsync<ComplianceRule>(
+               "dbo.spa_ComplianceRules_GetAll", new
+               {
+                   PartnerId = _currentUser.PartnerId,
+               }, commandType: CommandType.StoredProcedure);
+            return rows.AsList();
+
         }
         public async Task<ComplianceRule?> GetByIdAsync(int id)
         {
-            EnsureSignedIn();
-            return await _dbcontext.ComplianceRules.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
-        }
-        public async Task<int> CreateAsync(ComplianceRule rule)
-        {
-            EnsureSignedIn();
-            if (rule.Id != 0)
-                throw new ArgumentException("A new rule must not have an existing ID.", nameof(rule));
-            rule.ClientId = _currentUser.ClientId;
-            rule.CreatedDate = DateTime.UtcNow;
-            rule.CreatedBy = _currentUser.Username;
-            rule.UpdatedDate = null;
-            rule.UpdatedBy = null;
-            rule.DeleteFg = "N";
-            rule.DeleteDate = null;
-            rule.DeleteBy = null;
-            await using var transaction = await _dbcontext.Database.BeginTransactionAsync();
-            try
+            EnsurePartnerContext();
+            using var connection = _dBConnectionFactory.CreateConnection();
+            var command =
+        new CommandDefinition(
+            "dbo.spa_ComplianceRules_GetById",
+            new
             {
-                _dbcontext.ComplianceRules.Add(rule);
-                await _dbcontext.SaveChangesAsync();
-                AddAudit("Create", rule.Id, $"Created compliance rule {rule.RuleCode}.");
-                await _dbcontext.SaveChangesAsync();
-                await transaction.CommitAsync();
-                return rule.Id;
-            }
-            catch
-            {
-                await transaction.RollbackAsync();
-                throw;
-            }
-        }
-        public async Task<bool> UpdateAsync(ComplianceRule rule, string updatedBy)
-        {
-            EnsureSignedIn();
-            // The context's client filter applies when loading the stored row.
-            var existing = await _dbcontext.ComplianceRules.FirstOrDefaultAsync(x => x.Id == rule.Id);
-            if (existing == null || rule.RowVersion is not { Length: 8 })
-                return false;
+                Id =
+                    id,
 
-            existing.RuleCode = rule.RuleCode;
-            existing.RuleName = rule.RuleName;
-            existing.RuleType = rule.RuleType;
-            existing.ThresholdAmount = rule.ThresholdAmount;
-            existing.Currency = rule.Currency;
-            existing.LookbackMinutes = rule.LookbackMinutes;
-            existing.TransactionCount = rule.TransactionCount;
-            existing.RiskScore = rule.RiskScore;
-            existing.Action = rule.Action;
-            existing.RuleVersion = rule.RuleVersion;
-            existing.Priority = rule.Priority;
-            existing.ApprovalStatus = rule.ApprovalStatus;
-            existing.EffectiveFrom = rule.EffectiveFrom;
-            existing.EffectiveTo = rule.EffectiveTo;
-            existing.IsActive = rule.IsActive;
-            existing.UpdatedDate = DateTime.UtcNow;
-            existing.UpdatedBy = _currentUser.Username;
-            await using var transaction = await _dbcontext.Database.BeginTransactionAsync();
-            try
+                PartnerId =
+                    _currentUser.PartnerId
+            },
+            commandType:
+                CommandType.StoredProcedure);
+
+
+            return await connection
+                .QueryFirstOrDefaultAsync<ComplianceRule>(
+                    command);
+
+
+
+        }
+        public async Task<long> CreatePendingAsync(ComplianceRule rule,
+             long makerUserId, string makerUsername)
+        {
+            EnsurePartnerContext();
+
+            EnsureCurrentUser(
+                makerUserId);
+
+            using var connection = _dBConnectionFactory.CreateConnection();
+            var parameters = new
             {
-                _dbcontext.Entry(existing).Property(x => x.RowVersion).OriginalValue = rule.RowVersion;
-                var updated = await _dbcontext.SaveChangesAsync() > 0;
-                if (!updated)
+                PartnerId = _currentUser.PartnerId,
+                RuleCode = NormalizeRequired(rule.RuleCode),
+                RuleName = NormalizeRequired(rule.RuleName),
+                RuleType = NormalizeRequired(rule.RuleType),
+                rule.ThresholdAmount,
+                rule.Currency,
+                rule.LookbackMinutes,
+                rule.TransactionCount,
+                rule.RiskScore,
+                Action = NormalizeRequired(rule.Action).ToUpperInvariant(),
+                rule.Priority,
+                MakerUserId = makerUserId,
+                MakerUsername = NormalizeRequired(makerUsername),
+
+
+            };
+            return await connection.QuerySingleAsync<long>("dbo.spa_ComplianceRules_Create",
+                parameters, commandType: CommandType.StoredProcedure);
+        }
+        public async Task<bool> UpdatePendingAsync(ComplianceRule rule,
+        long currentUserId,
+        string userName)
+        {
+            EnsurePartnerContext();
+            EnsureCurrentUser(currentUserId);
+            using var connection = _dBConnectionFactory.CreateConnection();
+            var updateDetail = await connection.QuerySingleAsync<int>(
+                "dbo.spa_ComplianceRules_UpdatePending", new
                 {
-                    await transaction.RollbackAsync();
-                    return false;
-                }
+                    rule.Id,
+                    PartnerId = _currentUser.PartnerId,
+                    RuleName =
+                            NormalizeRequired(
+                                rule.RuleName),
 
-                AddAudit("Update", rule.Id, $"Updated compliance rule {rule.RuleCode}.");
-                await _dbcontext.SaveChangesAsync();
-                await transaction.CommitAsync();
-                return true;
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                await transaction.RollbackAsync();
-                return false;
-            }
-            catch
-            {
-                await transaction.RollbackAsync();
-                throw;
-            }
+                    RuleType =
+                            NormalizeRequired(
+                                rule.RuleType),
+                    rule.ThresholdAmount,
+                    Currency =
+                            NullIfWhiteSpace(
+                                rule.Currency)?
+                                .ToUpperInvariant(),
+                    rule.RiskScore,
+                    rule.TransactionCount,
+                    rule.LookbackMinutes,
+                    Action =
+                            NormalizeRequired(
+                                rule.Action)
+                                .ToUpperInvariant(),
+                    rule.Priority,
+                    CurrentUserId =
+                        currentUserId,
+
+                    Username =
+                            NormalizeRequired(
+                                userName),
+
+                    rule.RowVersion
+                }, commandType: CommandType.StoredProcedure);
+            return updateDetail > 0;
         }
-        public async Task<bool> DeleteAsync(int id, string deletedBy)
+        public async Task<long>
+      CreatePendingVersionAsync(
+          int approvedRuleId,
+          ComplianceRule changedRule,
+          long makerUserId,
+          string makerUsername)
         {
-            EnsureSignedIn();
-            var existingRule = await _dbcontext.ComplianceRules.FirstOrDefaultAsync(x => x.Id == id);
-            if (existingRule == null)
-            {
-                return false;
-            }
-            existingRule.DeleteBy = _currentUser.Username;
-            existingRule.DeleteDate = DateTime.UtcNow;
-            existingRule.DeleteFg = "Y";
-            existingRule.IsActive = false;
-            await using var transaction = await _dbcontext.Database.BeginTransactionAsync();
-            try
-            {
-                var deleted = await _dbcontext.SaveChangesAsync() > 0;
-                if (!deleted)
-                {
-                    await transaction.RollbackAsync();
-                    return false;
-                }
+            EnsurePartnerContext();
 
-                AddAudit("Delete", existingRule.Id, $"Soft deleted compliance rule {existingRule.RuleCode}.");
-                await _dbcontext.SaveChangesAsync();
-                await transaction.CommitAsync();
-                return true;
-            }
-            catch
-            {
-                await transaction.RollbackAsync();
-                throw;
-            }
-           
+            EnsureCurrentUser(
+                makerUserId);
+            using var connection =
+                _dBConnectionFactory.CreateConnection();
+
+            var UpdateId = await connection
+                .QuerySingleAsync<long>(
+                    "dbo.spa_ComplianceRules_CreatePendingVersion",
+                    new
+                    {
+                        PartnerId = _currentUser.PartnerId,
+
+                        ApprovedRuleId =
+                            approvedRuleId,
+
+                        RuleName =
+                            NormalizeRequired(
+                                changedRule.RuleName),
+
+                        RuleType =
+                            NormalizeRequired(
+                                changedRule.RuleType),
+
+                        changedRule.ThresholdAmount,
+
+                        Currency =
+                            NullIfWhiteSpace(
+                                changedRule.Currency)?
+                                .ToUpperInvariant(),
+                        changedRule.LookbackMinutes,
+                        changedRule.TransactionCount,
+                        changedRule.RiskScore,
+                        Action =
+                            NormalizeRequired(
+                                changedRule.Action)
+                                .ToUpperInvariant(),
+                        changedRule.Priority,
+
+                        MakerUserId =
+                            makerUserId,
+
+                        MakerUsername =
+                            NormalizeRequired(
+                                makerUsername)
+                    },
+                    commandType:
+                        CommandType.StoredProcedure);
+
+            return UpdateId;
         }
 
-        private void EnsureSignedIn()
+
+
+        public async Task<ComplianceRule?>
+        GetPendingForReviewAsync(
+            int id)
         {
-            if (!_currentUser.IsAuthenticated || _currentUser.ClientId <= 0 || _currentUser.UserId <= 0)
-                throw new UnauthorizedAccessException("A signed-in user with a client is required.");
-        }
+            EnsurePartnerContext();
+            using var connection =
+                _dBConnectionFactory.CreateConnection();
 
-        private void AddAudit(string action, int entityId, string details)
+            return await connection
+                .QueryFirstOrDefaultAsync<ComplianceRule>(
+                    "dbo.spa_ComplianceRules_GetPendingForReview",
+                    new
+                    {
+                        Id = id,
+
+                        PartnerId =
+                            _currentUser.PartnerId
+                    },
+                    commandType:
+                        CommandType.StoredProcedure);
+        }
+        public async Task<ComplianceRule?>
+        GetActiveVersionAsync(
+            string ruleCode)
         {
-            _dbcontext.AuditLogs.Add(new AmlScreening.Domain.Entities.AuditLog
-            {
-                ClientId = _currentUser.ClientId,
-                UserId = _currentUser.UserId,
-                Username = _currentUser.Username,
-                Action = action,
-                EntityType = "ComplianceRule",
-                EntityId = entityId.ToString(),
-                Details = details,
-                CreatedDate = DateTime.UtcNow
-            });
+            EnsurePartnerContext();
+            using var connection =
+                _dBConnectionFactory.CreateConnection();
+
+            return await connection
+                .QueryFirstOrDefaultAsync<ComplianceRule>(
+                    "dbo.spa_ComplianceRules_GetActiveVersion",
+                    new
+                    {
+                        RuleCode = ruleCode,
+                        PartnerId = _currentUser.PartnerId
+
+                    },
+                    commandType:
+                        CommandType.StoredProcedure);
         }
 
+        public async Task<bool> ApproveAsync(
+       int id,
+       long checkerUserId,
+       string checkerUsername,
+       byte[] rowVersion)
+        {
+            EnsurePartnerContext();
+
+            EnsureCurrentUser(
+                checkerUserId);
+            using var connection =
+                _dBConnectionFactory.CreateConnection();
+
+            var affected =
+                await connection.QuerySingleAsync<int>(
+                    "dbo.spa_ComplianceRules_Approve",
+                    new
+                    {
+                        Id =
+                            id,
+
+                        PartnerId =
+                            _currentUser.PartnerId,
+
+                        CheckerUserId =
+                            checkerUserId,
+
+                        CheckerUsername =
+                            NormalizeRequired(
+                                checkerUsername),
+
+                        RowVersion =
+                            rowVersion
+                    },
+                    commandType:
+                        CommandType.StoredProcedure);
+
+            return affected > 0;
+        }
+        public async Task<bool> DeletePendingAsync(
+       int id,
+       long currentUserId,
+       string deletedBy, byte[] rowVersion)
+
+        {
+            EnsurePartnerContext();
+
+            EnsureCurrentUser(
+                currentUserId);
+            using var connection =
+                _dBConnectionFactory.CreateConnection();
+
+            var affected =
+                await connection.QuerySingleAsync<int>(
+                    "dbo.spa_ComplianceRules_DeletePending",
+                    new
+                    {
+                        Id =
+                            id,
+
+                        PartnerId =
+                            _currentUser.PartnerId,
+
+                        CurrentUserId =
+                            currentUserId,
+
+                        DeletedBy =
+                            NormalizeRequired(
+                                deletedBy),
+
+                        RowVersion =
+                            rowVersion
+                    },
+                    commandType:
+                        CommandType.StoredProcedure);
+
+            return affected > 0;
+        }
+
+        public async Task<IReadOnlyList<ComplianceRule>> GetRuleHistoryAsync(string rulecode)
+        {
+            EnsurePartnerContext();
+            if (string.IsNullOrWhiteSpace(rulecode))
+            {
+                return Array.Empty<ComplianceRule>();
+            }
+            using var connection = _dBConnectionFactory.CreateConnection();
+            var rules = await connection.QueryAsync<ComplianceRule>("dbo.spa_ComplianceRules_GetHistory", new
+            {
+                PartnerId = _currentUser.PartnerId,
+                rulecode = NormalizeRequired(rulecode)
+            },
+            commandType: CommandType.StoredProcedure);
+            return rules.AsList();
+        }
+        public async Task<bool> CheckerDecisionAsync(int id, string decisionType, string remarks, long checkerUserId, string checkerUsername, byte[] rowversion)
+        {
+            EnsurePartnerContext();
+            EnsureCurrentUser(checkerUserId);
+            if (id <= 0)
+            {
+                throw new ArgumentException(
+                    "Invalid compliance rule.",
+                    nameof(id));
+            }
+            var normalizedDecision = NormalizeRequired(decisionType).ToUpperInvariant();
+            if (normalizedDecision is not ("REQUEST_CHANGES" or "REJECT"))
+            {
+                throw new AggregateException("Invalid Checker Decision.");
+            }
+            var normalizedRemarks = NormalizeRequired(remarks);
+            if (normalizedRemarks.Length > 1000)
+            {
+                throw new ArgumentException("Remarks cannot exceed 1000 characters.");
+            }
+            if (rowversion is not { Length: 8 })
+            {
+                throw new ArgumentException("Invalid Rule Version");
+
+            }
+            using var connection = _dBConnectionFactory.CreateConnection();
+            var affected = await connection.QuerySingleAsync<int>("dbo.spa_ComplianceRules_CheckerDecision", new
+            {
+                Id = id,
+                PartnerId = _currentUser.PartnerId,
+                checkerUserId = checkerUserId,
+                checkerUsername = NormalizeRequired(checkerUsername),
+                decisionType = normalizedDecision,
+                remarks = normalizedRemarks,
+                RowVersion = rowversion
+            }, commandType: CommandType.StoredProcedure);
+            return affected ==1;
+        }
+        private void EnsurePartnerContext()
+        {
+            if (!_currentUser.IsAuthenticated)
+            {
+                throw new UnauthorizedAccessException(
+                    "Login required.");
+            }
+
+
+            if (_currentUser.UserId <= 0)
+            {
+                throw new UnauthorizedAccessException(
+                    "Current user is invalid.");
+            }
+
+
+            if (_currentUser.PartnerId <= 0)
+            {
+                throw new UnauthorizedAccessException(
+                    "Current partner is invalid.");
+            }
+        }
+        private void EnsureCurrentUser(long suppliedUserId)
+        {
+            if (suppliedUserId <= 0
+                ||
+                suppliedUserId !=
+                    _currentUser.UserId)
+            {
+                throw new UnauthorizedAccessException(
+                    "The supplied user does not match the authenticated user.");
+            }
+        }
+        private static string NormalizeRequired(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(
+                    value))
+            {
+                throw new ArgumentException(
+                    "A required value is missing.");
+            }
+
+
+            return value.Trim();
+        }
+        private static string? NullIfWhiteSpace(string? value)
+        {
+            return string.IsNullOrWhiteSpace(
+                    value)
+
+                ? null
+
+                : value.Trim();
+        }
     }
 }
+

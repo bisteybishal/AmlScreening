@@ -2,9 +2,12 @@ using AmlScreening.Domain.Common;
 
 namespace AmlScreening.Domain.Entities.Compliance;
 
-public sealed class Customer : BaseEntity, IClientOwnedEntity
+public sealed class Customer : BaseEntity, IPartnerOwnedEntity
 {
-    public int ClientId { get; set; }
+    public int PartnerId { get; set; }
+    public int BranchId { get; set; }
+
+    public long? CreatedByUserId { get; set; }
     public string CustomerReference { get; set; } = string.Empty;
     public string FullName { get; set; } = string.Empty;
     public DateTime? DateOfBirth { get; set; }
@@ -17,36 +20,70 @@ public sealed class Customer : BaseEntity, IClientOwnedEntity
     public string RiskLevel { get; set; } = "LOW";
 }
 
-public sealed class AmlTransaction : BaseEntity, IClientOwnedEntity
-{
-    public int ClientId { get; set; }
-    public string TransactionReference { get; set; } = string.Empty;
-    public int CustomerId { get; set; }
-    public string SenderName { get; set; } = string.Empty;
-    public string ReceiverName { get; set; } = string.Empty;
-    public decimal Amount { get; set; }
-    public string Currency { get; set; } = "NPR";
-    public string OriginCountry { get; set; } = string.Empty;
-    public string DestinationCountry { get; set; } = string.Empty;
-    public string Channel { get; set; } = string.Empty;
-    public DateTime TransactionDate { get; set; } = DateTime.UtcNow;
-    public string Status { get; set; } = "NEW";
-    public string? CorrelationId { get; set; }
-    public string? Decision { get; set; }
-    public int? RiskScore { get; set; }
-    public string? RiskLevel { get; set; }
-    public string? ScreeningStatus { get; set; }
-    public string? DecisionReasons { get; set; }
-    public DateTime? EvaluatedDate { get; set; }
 
-    public string PurposeCode { get; set; } = string.Empty;
-    public int RegisteredReceiverCount { get; set; }
-    public string RelationshipCode { get; set; } = string.Empty;
+public sealed class AmlTransaction
+    : BaseEntity, IPartnerOwnedEntity
+{
+    // Partner information
+    public int PartnerId { get; set; }
+    public int BranchId { get; set; }
+
+    // Transaction information
+    public string TransactionReference { get; set; } = "";
+
+    public decimal Amount { get; set; }
+
+    public string Currency { get; set; } = "NPR";
+
+    public DateTime TransactionDate { get; set; }
+        = DateTime.UtcNow;
+
+    // Sender
+    public string SenderName { get; set; } = "";
+
+    public string SenderCountry { get; set; } = "";
+
+    public string SenderAgent { get; set; } = "";
+
+    public DateTime? SenderDateOfBirth { get; set; }
+
+    public string? SenderAddress { get; set; }
+
+    public string? SenderIdentificationNumber { get; set; }
+
+    // Receiver
+    public string ReceiverName { get; set; } = "";
+
+    public string ReceiverCountry { get; set; } = "";
+
+    public DateTime? ReceiverDateOfBirth { get; set; }
+
+    public string? ReceiverAddress { get; set; }
+
+    // Remittance purpose
+    public string PurposeOfRemittance { get; set; } = "";
+
+    // Stable identities for daily aggregation
+    //public string SenderReference { get; set; } = "";
+
+    //public string ReceiverReference { get; set; } = "";
+
+    // Processing status
+    public string Status { get; set; } = "RECEIVED";
+
+    public string ScreeningStatus { get; set; } = "PENDING";
+
+    // Screening indicators
+    public bool TtrMatched { get; set; }
+
+
+    public bool OfacMatched { get; set; }
 }
 
-public sealed class ScreeningMatch : BaseEntity, IClientOwnedEntity
+
+public sealed class ScreeningMatch : BaseEntity, IPartnerOwnedEntity
 {
-    public int ClientId { get; set; }
+    public int PartnerId { get; set; }
     public int TransactionId { get; set; }
     public int AmlRecordId { get; set; }
     public string SubjectName { get; set; } = string.Empty;
@@ -58,9 +95,9 @@ public sealed class ScreeningMatch : BaseEntity, IClientOwnedEntity
     public string ComparedFields { get; set; } = "Name";
 }
 
-public sealed class RiskAssessment : BaseEntity, IClientOwnedEntity
+public sealed class RiskAssessment : BaseEntity, IPartnerOwnedEntity
 {
-    public int ClientId { get; set; }
+    public int PartnerId { get; set; }
     public int TransactionId { get; set; }
     public int CustomerRiskScore { get; set; }
     public int TransactionRiskScore { get; set; }
@@ -72,9 +109,9 @@ public sealed class RiskAssessment : BaseEntity, IClientOwnedEntity
     public DateTime CalculatedAt { get; set; } = DateTime.UtcNow;
 }
 
-public sealed class AmlDecision : BaseEntity, IClientOwnedEntity
+public sealed class AmlDecision : BaseEntity, IPartnerOwnedEntity
 {
-    public int ClientId { get; set; }
+    public int PartnerId { get; set; }
     public int TransactionId { get; set; }
     public int RiskAssessmentId { get; set; }
     public string CorrelationId { get; set; } = string.Empty;
@@ -85,9 +122,9 @@ public sealed class AmlDecision : BaseEntity, IClientOwnedEntity
     public string ListVersions { get; set; } = "manual-v1";
 }
 
-public sealed class ComplianceAlert : BaseEntity, IClientOwnedEntity
+public sealed class ComplianceAlert : BaseEntity, IPartnerOwnedEntity
 {
-    public int ClientId { get; set; }
+    public int PartnerId { get; set; }
     public string AlertReference { get; set; } = string.Empty;
     public int TransactionId { get; set; }
     public int RiskAssessmentId { get; set; }
@@ -99,9 +136,9 @@ public sealed class ComplianceAlert : BaseEntity, IClientOwnedEntity
     public string? Resolution { get; set; }
 }
 
-public sealed class ComplianceCase : BaseEntity, IClientOwnedEntity
+public sealed class ComplianceCase : BaseEntity, IPartnerOwnedEntity
 {
-    public int ClientId { get; set; }
+    public int PartnerId { get; set; }
     public string CaseReference { get; set; } = string.Empty;
     public int AlertId { get; set; }
     public int TransactionId { get; set; }

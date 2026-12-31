@@ -1,0 +1,1360 @@
+﻿@model AmlScreening.Portal.ViewModels.ComplianceRuleViewModel
+
+@using AmlScreening.Domain.Constants
+@using AmlScreening.Portal.ViewModels
+
+@{
+    ViewData["Title"] = "Compliance Rule Details";
+
+    // =====================================================
+    // APPROVAL INFORMATION
+    // =====================================================
+
+    var isApproved = string.Equals(
+        Model.ApprovalStatus,
+        "APPROVED",
+        StringComparison.OrdinalIgnoreCase);
+
+    var isPending = string.Equals(
+        Model.ApprovalStatus,
+        "PENDING",
+        StringComparison.OrdinalIgnoreCase);
+
+    var isReturned = string.Equals(
+Model.ApprovalStatus,
+"RETURNED",
+StringComparison.OrdinalIgnoreCase);
+
+    var isRejected = string.Equals(
+        Model.ApprovalStatus,
+        "REJECTED",
+        StringComparison.OrdinalIgnoreCase);
+
+    var statusText =
+        RuleWords.Status(Model.ApprovalStatus);
+
+    var statusClass =
+     isApproved
+         ? "approved"
+         : isPending
+             ? "pending"
+             : isReturned
+                 ? "returned"
+                 : isRejected
+                     ? "rejected"
+                     : "other";
+
+
+    // =====================================================
+    // RULE CONFIGURATION
+    // =====================================================
+
+    var ruleType =
+        ComplianceRuleTypes.Normalize(Model.RuleType);
+
+    var ruleCode =
+        Model.RuleCode?.Trim().ToUpperInvariant();
+
+    var isAmountRule =
+        ruleType == ComplianceRuleTypes.AmountThreshold;
+
+    var isVelocityRule =
+        ruleType == ComplianceRuleTypes.Velocity;
+
+    var isDailyRule =
+        isAmountRule &&
+        (
+            ruleCode == "TTR_SENDER_DAY" ||
+            ruleCode == "TTR_RECEIVER_DAY"
+        );
+
+
+    // =====================================================
+    // USER FRIENDLY INFORMATION
+    // =====================================================
+
+    var ruleDescription = RuleWords.Check(
+        Model.RuleCode,
+        Model.RuleType,
+        Model.ThresholdAmount,
+        Model.Currency,
+        Model.TransactionCount,
+        Model.LookbackMinutes);
+
+    var ruleExample = RuleWords.Example(
+        Model.RuleCode,
+        Model.RuleType,
+        Model.ThresholdAmount,
+        Model.Currency,
+        Model.TransactionCount,
+        Model.LookbackMinutes);
+
+    var ruleTypeName = RuleWords.TypeName(
+        Model.RuleCode,
+        Model.RuleType);
+
+    var actionName =
+        RuleWords.ActionName(Model.Action);
+
+    var actionDescription =
+        RuleWords.Decision(Model.Action);
+
+    var amountText =
+        RuleWords.Amount(
+            Model.ThresholdAmount,
+            Model.Currency);
+
+
+    // =====================================================
+    // MONITORING INFORMATION
+    // =====================================================
+
+    var monitoringPeriod =
+        isDailyRule
+            ? "Daily"
+            : isVelocityRule
+                ? RuleWords.Period(Model.LookbackMinutes)
+                : isAmountRule
+                    ? "Per Transaction"
+                    : "Not Configured";
+
+    var limitLabel =
+        isVelocityRule
+            ? "Transaction Count"
+            : "Amount Limit";
+
+    var limitValue =
+        isVelocityRule
+            ? Model.TransactionCount?.ToString()
+                ?? "Not Configured"
+            : amountText;
+
+
+    // =====================================================
+    // ACTION COLORS
+    // =====================================================
+
+    var actionClass =
+        Model.Action?.ToUpperInvariant() switch
+        {
+            "ALLOW" => "allow",
+            "REVIEW" => "review",
+            "BLOCK" => "block",
+            _ => "other"
+        };
+
+
+    // =====================================================
+    // APPROVAL DATES
+    // =====================================================
+
+    var approvedBy =
+        string.IsNullOrWhiteSpace(Model.ApprovedBy)
+            ? "Not Recorded"
+            : Model.ApprovedBy;
+
+    var approvalDate =
+        RuleWords.Date(Model.ApprovedDate);
+
+    var effectiveFrom =
+        RuleWords.Date(Model.EffectiveFrom);
+
+    var effectiveTo =
+        Model.EffectiveTo.HasValue
+            ? RuleWords.Date(Model.EffectiveTo)
+            : "No Expiry Date";
+
+
+    // =====================================================
+    // PLAIN LANGUAGE EXPLANATION
+    // =====================================================
+
+    var nextStep =
+        Model.Action?.ToUpperInvariant() switch
+        {
+            "REVIEW" =>
+                "A compliance officer reviews the payment " +
+                "and decides whether further investigation is required.",
+
+            "BLOCK" =>
+                "The configured response is to block the payment. " +
+                "An authorized officer can investigate the reason.",
+
+            "ALLOW" =>
+                "This rule allows the payment. Other screening checks " +
+                "may still require additional action.",
+
+            _ =>
+                "Contact the compliance team for further information."
+        };
+
+
+    // =====================================================
+    // VERSION HISTORY
+    // =====================================================
+
+    var history =
+        Model.RuleHistory
+            .OrderByDescending(x => x.RuleVersion)
+            .ThenByDescending(x => x.Id)
+            .ToList();
+}
+
+
+@section Styles {
+
+    <link rel="stylesheet"
+          href="~/css/workflow.css"
+          asp-append-version="true" />
+
+    <link rel="stylesheet"
+          href="~/css/rule-document.css"
+          asp-append-version="true" />
+
+}
+
+
+<div class="rule-document">
+
+
+    <!-- ================================================= -->
+    <!-- BACK NAVIGATION                                   -->
+    <!-- ================================================= -->
+
+    <a asp-action="Index"
+       class="rd-back">
+
+        <i class="bi bi-arrow-left"
+           aria-hidden="true"></i>
+
+        Back to Compliance Rules
+
+    </a>
+
+
+    <!-- ================================================= -->
+    <!-- DOCUMENT HEADER                                   -->
+    <!-- ================================================= -->
+
+    <header class="rd-header">
+
+        <div>
+
+            <div class="rd-category">
+
+                COMPLIANCE RULE
+
+            </div>
+
+            <h1>
+
+                @Model.RuleName
+
+            </h1>
+
+        </div>
+
+
+        <span class="rd-status @statusClass">
+
+            @statusText
+
+        </span>
+
+    </header>
+
+
+    <!-- ================================================= -->
+    <!-- ACTION BUTTONS                                    -->
+    <!-- ================================================= -->
+
+    <nav class="rd-actions"
+         aria-label="Compliance rule actions">
+
+
+        <!-- VIEW HISTORY -->
+
+        <button type="button"
+                id="viewHistoryButton"
+                class="rd-button rd-history-button"
+                aria-controls="ruleHistory">
+
+            <i class="bi bi-clock-history"
+               aria-hidden="true"></i>
+
+            View History
+
+        </button>
+
+
+        <!-- DOWNLOAD PDF -->
+
+        <button type="button"
+                id="downloadRulePdf"
+                class="rd-button rd-pdf-button">
+
+            <i class="bi bi-file-earmark-pdf"
+               aria-hidden="true"></i>
+
+            Download PDF
+
+        </button>
+
+
+        <!-- EDIT RULE -->
+        @if (Model.CanEdit)
+        {
+            <a asp-action="Edit"
+               asp-route-id="@Model.Id"
+               class="rd-button rd-primary-button">
+
+                <i class="bi bi-pencil-square"
+                   aria-hidden="true"></i>
+
+                @(isReturned
+                    ? "Correct & Resubmit"
+                    : "Edit Rule")
+
+            </a>
+        }
+
+        <!-- CHECKER REVIEW -->
+        @if (Model.CanApprove)
+        {
+            <a asp-action="Review"
+               asp-route-id="@Model.Id"
+               class="rd-button rd-primary-button">
+
+                <i class="bi bi-clipboard-check"
+                   aria-hidden="true"></i>
+
+                Review Changes
+
+            </a>
+        }
+
+    </nav>
+
+
+    <!-- PDF STATUS -->
+
+    <div id="pdfMessage"
+         class="rd-pdf-message"
+         role="status"
+         aria-live="polite">
+    </div>
+
+
+    <!-- ================================================= -->
+    <!-- PENDING APPROVAL INFORMATION                      -->
+    <!-- ================================================= -->
+    @if (isPending)
+    {
+        <div class="rd-notice rd-notice-warning">
+
+            <i class="bi bi-clock-history"
+               aria-hidden="true"></i>
+
+            <div>
+
+                <strong>
+
+                    Awaiting Approval
+
+                </strong>
+
+                <p>
+
+                    This proposed rule is waiting for approval
+                    from another authorized user. It is not
+                    yet eligible for transaction screening.
+
+                </p>
+
+            </div>
+
+        </div>
+    }
+
+    <!-- CHECKER DECISION -->
+    @if (isReturned || isRejected)
+    {
+        <section class="rd-card">
+
+            <div class="rd-section-heading">
+
+                <div class="rd-section-icon">
+
+                    <i class="bi bi-chat-left-text"
+                       aria-hidden="true"></i>
+
+                </div>
+
+                <div>
+
+                    <h2>
+
+                        @(isReturned
+                            ? "Changes Requested"
+                            : "Proposal Rejected")
+
+                    </h2>
+
+                    <p>
+
+                        @(isReturned
+                            ? "Please review the requested corrections."
+                            : "This proposal was rejected by the checker.")
+
+                    </p>
+
+                </div>
+
+            </div>
+
+
+            <div class="alert @(isReturned
+                 ? "alert-warning"
+                 : "alert-danger")">
+
+                <div class="d-flex justify-content-between
+                    align-items-center flex-wrap gap-2">
+
+                    <strong>
+
+                        @(Model.ReviewedBy ?? "Checker")
+
+                    </strong>
+
+                    <small>
+
+                        @(Model.ReviewedDate?
+                            .ToString("dd MMM yyyy HH:mm 'UTC'")
+                            ?? "Not recorded")
+
+                    </small>
+
+                </div>
+
+
+                <div class="bg-white rounded-3 p-3 mt-3">
+
+                    <div class="fw-semibold mb-2">
+
+                        Checker Remarks
+
+                    </div>
+
+                    <div style="white-space: pre-wrap; overflow-wrap: anywhere;">@(Model.CheckerRemarks ?? "No remarks available.")</div>
+
+                </div>
+
+
+                <div class="small mt-3">
+
+                    @if (isReturned)
+                    {
+                        <text>
+
+                            The original maker can correct this
+                            proposal and resubmit it for approval.
+
+                        </text>
+                    }
+                    else
+                    {
+                        <text>
+
+                            This proposal is closed and cannot
+                            be resubmitted. Any existing approved
+                            version remains unchanged.
+
+                        </text>
+                    }
+
+                </div>
+
+            </div>
+
+        </section>
+    }
+    <!-- ================================================= -->
+    <!-- MAIN RULE EXPLANATION                             -->
+    <!-- ================================================= -->
+
+    <section class="rd-card">
+
+
+        <div class="rd-explanation">
+
+            <div class="rd-explanation-heading">
+
+                <i class="bi bi-shield-check"
+                   aria-hidden="true"></i>
+
+                What does this rule check?
+
+            </div>
+
+            <p class="rd-explanation-text">
+
+                @ruleDescription
+
+            </p>
+
+        </div>
+
+
+        <!-- RULE SUMMARY CARDS -->
+
+        <div class="rd-metrics">
+
+
+            <!-- AMOUNT OR COUNT -->
+
+            <div class="rd-metric">
+
+                <div class="rd-metric-icon blue">
+
+                    <i class="bi bi-wallet2"
+                       aria-hidden="true"></i>
+
+                </div>
+
+                <div class="rd-metric-label">
+
+                    @limitLabel
+
+                </div>
+
+                <div class="rd-metric-value">
+
+                    @limitValue
+
+                </div>
+
+            </div>
+
+
+            <!-- MONITORING PERIOD -->
+
+            <div class="rd-metric">
+
+                <div class="rd-metric-icon purple">
+
+                    <i class="bi bi-clock"
+                       aria-hidden="true"></i>
+
+                </div>
+
+                <div class="rd-metric-label">
+
+                    Monitoring Period
+
+                </div>
+
+                <div class="rd-metric-value">
+
+                    @monitoringPeriod
+
+                </div>
+
+            </div>
+
+
+            <!-- ACTION -->
+
+            <div class="rd-metric">
+
+                <div class="rd-metric-icon orange">
+
+                    <i class="bi bi-clipboard-check"
+                       aria-hidden="true"></i>
+
+                </div>
+
+                <div class="rd-metric-label">
+
+                    Recommended Action
+
+                </div>
+
+                <div class="rd-metric-value @actionClass">
+
+                    @actionName
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- ================================================= -->
+    <!-- PRACTICAL EXAMPLE                                 -->
+    <!-- ================================================= -->
+    @if (!string.IsNullOrWhiteSpace(ruleExample))
+    {
+        <section class="rd-card">
+
+            <div class="rd-section-heading">
+
+                <div class="rd-section-icon">
+
+                    <i class="bi bi-lightbulb"
+                       aria-hidden="true"></i>
+
+                </div>
+
+                <div>
+
+                    <h2>How does it work?</h2>
+
+                    <p>
+
+                        A practical example to understand
+                        this rule.
+
+                    </p>
+
+                </div>
+
+            </div>
+
+
+            @if (isDailyRule &&
+                 Model.ThresholdAmount is >= 0.02m)
+            {
+                var threshold =
+                    Model.ThresholdAmount.Value;
+
+                var firstPayment =
+                    decimal.Round(threshold / 2, 2);
+
+                var secondPayment =
+                    threshold - firstPayment;
+
+
+                <div class="rd-example-box">
+
+                    <div class="rd-example-row">
+
+                        <span>
+
+                            Morning payment
+
+                        </span>
+
+                        <strong>
+
+                            @RuleWords.Amount(
+                                firstPayment,
+                                Model.Currency)
+
+                        </strong>
+
+                    </div>
+
+
+                    <div class="rd-example-row">
+
+                        <span>
+
+                            Afternoon payment
+
+                        </span>
+
+                        <strong>
+
+                            @RuleWords.Amount(
+                                secondPayment,
+                                Model.Currency)
+
+                        </strong>
+
+                    </div>
+
+
+                    <div class="rd-example-total">
+
+                        <span>
+
+                            Total Amount
+
+                        </span>
+
+                        <strong>
+
+                            @amountText
+
+                        </strong>
+
+                    </div>
+
+
+                    <div class="rd-example-result">
+
+                        <i class="bi bi-check-circle-fill"
+                           aria-hidden="true"></i>
+
+                        The configured daily limit is reached.
+
+                    </div>
+
+                </div>
+
+
+                <p class="rd-example-description">
+
+                    @ruleExample
+
+                </p>
+
+
+                <div class="rd-note">
+
+                    A single payment alone does not meet
+                    this daily rule's minimum transaction count.
+                    A separate single-payment rule may still apply.
+
+                </div>
+            }
+            else if (isAmountRule &&
+                     Model.ThresholdAmount is >= 0.02m)
+            {
+                var threshold =
+                    Model.ThresholdAmount.Value;
+
+
+                <div class="table-responsive">
+
+                    <table class="rd-example-table">
+
+                        <thead>
+
+                            <tr>
+
+                                <th>Transaction Amount</th>
+
+                                <th>Result</th>
+
+                            </tr>
+
+                        </thead>
+
+
+                        <tbody>
+
+                            <tr>
+
+                                <td>
+
+                                    @RuleWords.Amount(
+                                        threshold - 0.01m,
+                                        Model.Currency)
+
+                                </td>
+
+                                <td>
+
+                                    <span class="rd-result-clear">
+
+                                        Below Limit
+
+                                    </span>
+
+                                </td>
+
+                            </tr>
+
+
+                            <tr>
+
+                                <td>
+
+                                    @amountText
+
+                                </td>
+
+                                <td>
+
+                                    <span class="rd-result-match">
+
+                                        Limit Reached
+
+                                    </span>
+
+                                </td>
+
+                            </tr>
+
+
+                            <tr>
+
+                                <td>
+
+                                    @RuleWords.Amount(
+                                        threshold + 1m,
+                                        Model.Currency)
+
+                                </td>
+
+                                <td>
+
+                                    <span class="rd-result-match">
+
+                                        Above Limit
+
+                                    </span>
+
+                                </td>
+
+                            </tr>
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+                <p class="rd-example-description">
+
+                    @ruleExample
+
+                </p>
+            }
+            else
+            {
+                <div class="rd-example-box">
+
+                    <p class="mb-0">
+
+                        @ruleExample
+
+                    </p>
+
+                </div>
+            }
+
+
+            @if (isVelocityRule)
+            {
+                <div class="rd-note">
+
+                    The current frequency calculation counts
+                    transactions across the entire partner.
+
+                </div>
+            }
+
+        </section>
+    }
+
+
+    <!-- ================================================= -->
+    <!-- WHAT HAPPENS NEXT                                 -->
+    <!-- ================================================= -->
+
+    <section class="rd-card">
+
+        <div class="rd-section-heading">
+
+            <div class="rd-section-icon">
+
+                <i class="bi bi-signpost-split"
+                   aria-hidden="true"></i>
+
+            </div>
+
+            <div>
+
+                <h2>What happens next?</h2>
+
+                <p>
+
+                    Recommended response when this rule
+                    is triggered.
+
+                </p>
+
+            </div>
+
+        </div>
+
+
+        <div class="rd-next-step @actionClass">
+
+            <strong>
+
+                @actionName
+
+            </strong>
+
+            <p>
+
+                @nextStep
+
+            </p>
+
+        </div>
+
+
+        <div class="rd-footnote">
+
+            Other screening checks may affect the final
+            transaction decision. A rule match alone does
+            not establish wrongdoing.
+
+        </div>
+
+    </section>
+
+
+    <!-- ================================================= -->
+    <!-- APPROVAL INFORMATION                              -->
+    <!-- ================================================= -->
+
+    <section class="rd-card">
+
+        <div class="rd-section-heading">
+
+            <div class="rd-section-icon">
+
+                <i class="bi bi-person-check"
+                   aria-hidden="true"></i>
+
+            </div>
+
+            <div>
+
+                <h2>Approval Information</h2>
+
+                <p>
+
+                    Approval status and effective dates
+                    for this rule.
+
+                </p>
+
+            </div>
+
+        </div>
+
+
+        <dl class="rd-information-grid">
+
+
+            <div>
+
+                <dt>Approval Status</dt>
+
+                <dd>
+
+                    <span class="rd-status @statusClass">
+
+                        @statusText
+
+                    </span>
+
+                </dd>
+
+            </div>
+
+
+            <div>
+
+                <dt>Enabled</dt>
+
+                <dd>
+
+                    @(Model.IsActive ? "Yes" : "No")
+
+                </dd>
+
+            </div>
+
+
+            <div>
+
+                <dt>Approved By</dt>
+
+                <dd>
+
+                    @approvedBy
+
+                </dd>
+
+            </div>
+
+
+            <div>
+
+                <dt>Approval Date</dt>
+
+                <dd>
+
+                    @approvalDate
+
+                </dd>
+
+            </div>
+
+
+            <div>
+
+                <dt>Effective From</dt>
+
+                <dd>
+
+                    @effectiveFrom
+
+                </dd>
+
+            </div>
+
+
+            <div>
+
+                <dt>Effective Until</dt>
+
+                <dd>
+
+                    @effectiveTo
+
+                </dd>
+
+            </div>
+
+        </dl>
+
+
+        @if (isApproved && Model.CanEdit)
+        {
+            <div class="rd-note">
+
+                Editing this rule will create a proposed change.
+                The existing approved rule remains unchanged
+                until the new version is approved and becomes
+                effective.
+
+            </div>
+        }
+
+    </section>
+
+
+    <!-- ================================================= -->
+    <!-- ADDITIONAL INFORMATION                            -->
+    <!-- ================================================= -->
+
+    <details class="rd-card rd-expand">
+
+        <summary>
+
+            Additional Rule Information
+
+        </summary>
+
+
+        <dl class="rd-information-grid">
+
+            <div>
+
+                <dt>Rule Code</dt>
+
+                <dd>@Model.RuleCode</dd>
+
+            </div>
+
+
+            <div>
+
+                <dt>Rule Version</dt>
+
+                <dd>V@(Model.RuleVersion)</dd>
+
+            </div>
+
+
+            <div>
+
+                <dt>Rule Type</dt>
+
+                <dd>@ruleTypeName</dd>
+
+            </div>
+
+
+            <div>
+
+                <dt>Risk Score</dt>
+
+                <dd>@Model.RiskScore / 100</dd>
+
+            </div>
+
+
+            <div>
+
+                <dt>Evaluation Priority</dt>
+
+                <dd>@Model.Priority</dd>
+
+            </div>
+
+
+            @if (isDailyRule)
+            {
+                <div>
+
+                    <dt>Minimum Payments</dt>
+
+                    <dd>2</dd>
+
+                </div>
+            }
+
+        </dl>
+
+
+        <div class="rd-note">
+
+            The risk score contributes to the overall
+            transaction assessment. It does not represent
+            a probability of financial crime.
+
+        </div>
+
+
+        @if (isDailyRule)
+        {
+            <div class="rd-note">
+
+                Preliminary daily screening currently groups
+                payments by name using Nepal local time.
+                Different people may share the same name.
+
+            </div>
+        }
+
+    </details>
+
+
+    <!-- ================================================= -->
+    <!-- VERSION HISTORY                                   -->
+    <!-- ================================================= -->
+
+    <details class="rd-card rd-expand"
+             id="ruleHistory">
+
+        <summary>
+
+            Rule History (@history.Count)
+
+        </summary>
+
+
+        <p class="rd-footnote">
+
+            Saved versions are displayed from newest
+            to oldest.
+
+        </p>
+
+
+        @if (history.Count == 0)
+        {
+            <div class="rd-empty">
+
+                No saved versions are available.
+
+            </div>
+        }
+        else
+        {
+            @foreach (var item in history)
+            {
+                var selected =
+                    item.Id == Model.Id;
+
+                var historyStatus =
+                    RuleWords.Status(item.ApprovalStatus);
+
+                var historyDescription =
+                    RuleWords.Check(
+                        item.RuleCode,
+                        item.RuleType,
+                        item.ThresholdAmount,
+                        item.Currency,
+                        item.TransactionCount,
+                        item.LookbackMinutes);
+
+
+                <div class="rd-history-item
+                    @(selected ? "selected" : "")">
+
+                    <div class="rd-history-header">
+
+                        <div>
+
+                            <strong>
+
+                                Version @item.RuleVersion
+
+                            </strong>
+
+                            <span class="rd-history-status">
+
+                                @historyStatus
+
+                            </span>
+
+                        </div>
+
+
+                        @if (selected)
+                        {
+                            <span class="rd-viewing">
+
+                                Currently Viewing
+
+                            </span>
+                        }
+                        else
+                        {
+                            <a asp-action="Details"
+                               asp-route-id="@item.Id"
+                               class="rd-button">
+
+                                View Version
+
+                            </a>
+                        }
+
+                    </div>
+
+
+                    <p>
+
+                        @historyDescription
+
+                    </p>
+
+
+                    <div class="rd-history-meta">
+
+                        <span>
+
+                            Action:
+                            @RuleWords.ActionName(item.Action)
+
+                        </span>
+
+                        <span>
+
+                            Approved by:
+                            @(item.ApprovedBy ?? "Not Recorded")
+
+                        </span>
+
+                        <span>
+
+                            @RuleWords.Date(item.ApprovedDate)
+
+                        </span>
+
+                    </div>
+
+                </div>
+            }
+        }
+
+    </details>
+
+</div>
+
+
+<!-- ===================================================== -->
+<!-- PDF DOCUMENT INFORMATION                              -->
+<!-- ===================================================== -->
+
+<script type="application/json" id="compliancePdfData">
+
+    @Json.Serialize(new
+    {
+        ruleName = Model.RuleName,
+
+        ruleCode = Model.RuleCode,
+
+        version = Model.RuleVersion,
+
+        status = statusText,
+
+        description = ruleDescription,
+
+        ruleType = ruleTypeName,
+
+        limitLabel,
+
+        limitValue,
+
+        monitoringPeriod,
+
+        action = actionName,
+
+        nextStep,
+
+        example = ruleExample,
+
+        approvedBy,
+
+        approvalDate,
+
+        effectiveFrom,
+
+        effectiveTo,
+
+        enabled = Model.IsActive ? "Yes" : "No",
+
+        riskScore = Model.RiskScore,
+
+        priority = Model.Priority,
+
+        isPending,
+
+        isDailyRule,
+
+        history = history.Select(item => new
+        {
+            version = item.RuleVersion,
+
+            status = RuleWords.Status(item.ApprovalStatus),
+
+            action = RuleWords.ActionName(item.Action),
+
+            approvedBy = item.ApprovedBy ?? "Not Recorded",
+
+            approvalDate = RuleWords.Date(item.ApprovedDate),
+
+            description = RuleWords.Check(
+                item.RuleCode,
+                item.RuleType,
+                item.ThresholdAmount,
+                item.Currency,
+                item.TransactionCount,
+                item.LookbackMinutes)
+        })
+    })
+
+</script>
+
+
+@section Scripts {
+
+    <script src="~/js/compliance-details.js"
+            asp-append-version="true">
+    </script>
+
+}

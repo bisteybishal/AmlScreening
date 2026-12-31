@@ -1,12 +1,11 @@
+using AmlScreening.Application.Common;
 using AmlScreening.Application.Interface;
 using AmlScreening.Application.Interface.Repositories;
 using AmlScreening.Application.Models;
-using AmlScreening.Application.Security;
 using AmlScreening.Domain.Entities;
 using AmlScreening.Domain.Entities.Compliance;
 using AmlScreening.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using System.Text;
 
 namespace AmlScreening.Infrastructure.Services;
 
@@ -26,77 +25,46 @@ public sealed class AmlWorkflowService : IAmlWorkflowService
         _db = db;
         _currentUser = currentUser;
         _riskScoring = riskScoring;
-        _complianceDashboardRepository= complianceDashboardRepository;
+        _complianceDashboardRepository = complianceDashboardRepository;
     }
 
-   
-    public async Task<ComplianceDashboardSummary> GetDashboardSummaryAsync(CancellationToken cancellationToken=default)
+
+    public async Task<ComplianceDashboardSummary> GetDashboardSummaryAsync(CancellationToken cancellationToken = default)
     {
         return await _complianceDashboardRepository.GetSummaryAsync(
-       _currentUser.ClientId,
+       _currentUser.PartnerId,
        _currentUser.HasPermission(
-           AppPermissions.TransactionsView),
+           AppPermissions.Transactions.View),
 
        _currentUser.HasPermission(
-           AppPermissions.AlertsView),
+           AppPermissions.Alerts.View),
 
        _currentUser.HasPermission(
-           AppPermissions.CasesView),
+           AppPermissions.Cases.View),
 
        cancellationToken);
-        //var summary = new ComplianceDashboardSummary();
-
-        //if (_currentUser.HasPermission(AppPermissions.TransactionsView))
-        //{
-        //    var transactionSummary = await _db.Transactions
-        //        .AsNoTracking()
-        //        .GroupBy(_ => 1)
-        //        .Select(group => new
-        //        {
-        //            Total = group.Count(),
-        //            Review = group.Count(transaction => transaction.Decision == "REVIEW"),
-        //            Block = group.Count(transaction => transaction.Decision == "BLOCK")
-        //        })
-        //        .SingleOrDefaultAsync();
-
-        //    if (transactionSummary is not null)
-        //    {
-        //        summary.TransactionCount = transactionSummary.Total;
-        //        summary.ReviewCount = transactionSummary.Review;
-        //        summary.BlockCount = transactionSummary.Block;
-        //    }
-        //}
-
-        //if (_currentUser.HasPermission(AppPermissions.AlertsView))
-        //{
-        //    summary.OpenAlertCount = await _db.ComplianceAlerts
-        //        .AsNoTracking()
-        //        .CountAsync(alert => alert.Status != "RESOLVED" && alert.Status != "CLOSED");
-        //}
-
-        //if (_currentUser.HasPermission(AppPermissions.CasesView))
-        //{
-        //    summary.OpenCaseCount = await _db.ComplianceCases
-        //        .AsNoTracking()
-        //        .CountAsync(complianceCase => complianceCase.Status != "CLOSED");
-        //}
-
-        //return summary;
     }
 
-    public async Task<IReadOnlyList<Customer>> GetCustomersAsync() =>
-        await _db.Customers.AsNoTracking()
-            .Where(x => x.ClientId == _currentUser.ClientId)
-            .OrderBy(x => x.FullName)
-            .ToListAsync();
+    public async Task<IReadOnlyList<Customer>> GetCustomersAsync()
+    {
+        return await GetpartnerReadQuery()
+         .OrderByDescending(
+             x => x.CreatedDate)
+         .ThenBy(
+             x => x.FullName)
+         .ToListAsync();
+    }
 
-    public Task<Customer?> GetCustomerAsync(int id) =>
-        _db.Customers.AsNoTracking().FirstOrDefaultAsync(x =>
-            x.Id == id && x.ClientId == _currentUser.ClientId);
+
+    public Task<Customer?> GetCustomerAsync(int id)
+    {
+        return GetpartnerReadQuery()
+            .FirstOrDefaultAsync(x => x.Id == id);
+    }
 
     public async Task<int> CreateCustomerAsync(Customer customer)
     {
-        customer.ClientId = _currentUser.ClientId;
+        customer.PartnerId = _currentUser.PartnerId;
         customer.CreatedBy = _currentUser.Username;
         customer.CreatedDate = DateTime.UtcNow;
         customer.RiskScore = CalculateCustomerRisk(customer);
@@ -115,10 +83,10 @@ public sealed class AmlWorkflowService : IAmlWorkflowService
     public async Task<bool> UpdateCustomerAsync(Customer customer)
     {
         var existing = await _db.Customers.AsNoTracking().FirstOrDefaultAsync(x =>
-            x.Id == customer.Id && x.ClientId == _currentUser.ClientId);
+            x.Id == customer.Id && x.PartnerId == _currentUser.PartnerId);
         if (existing is null) return false;
 
-        customer.ClientId = _currentUser.ClientId;
+        customer.PartnerId = _currentUser.PartnerId;
         customer.CreatedBy = existing.CreatedBy;
         customer.CreatedDate = existing.CreatedDate;
         customer.UpdatedBy = _currentUser.Username;
@@ -148,7 +116,7 @@ public sealed class AmlWorkflowService : IAmlWorkflowService
     public async Task<bool> DeleteCustomerAsync(int id)
     {
         var customer = await _db.Customers.FirstOrDefaultAsync(x =>
-            x.Id == id && x.ClientId == _currentUser.ClientId);
+            x.Id == id && x.PartnerId == _currentUser.PartnerId);
         if (customer is null) return false;
 
         customer.DeleteFg = "Y";
@@ -166,69 +134,77 @@ public sealed class AmlWorkflowService : IAmlWorkflowService
 
     public async Task<IReadOnlyList<AmlTransaction>> GetTransactionsAsync() =>
         await _db.Transactions.AsNoTracking()
-            .Where(x => x.ClientId == _currentUser.ClientId)
+            .Where(x => x.PartnerId == _currentUser.PartnerId && x.DeleteFg == "N")
             .OrderByDescending(x => x.TransactionDate)
             .ThenByDescending(x => x.Id)
             .Take(500)
             .ToListAsync();
 
-    public async Task<AmlTransactionDetails?> GetTransactionDetailsAsync(int id)
-    {
-        var transaction = await _db.Transactions.AsNoTracking().FirstOrDefaultAsync(x =>
-            x.Id == id && x.ClientId == _currentUser.ClientId);
-        if (transaction is null) return null;
 
-        var assessment = await _db.RiskAssessments.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.TransactionId == id);
+
+    public async Task<AmlTransactionDetails?>
+        GetTransactionDetailsAsync(int id)
+    {
+        if (id <= 0 || _currentUser.PartnerId <= 0)
+            return null;
+
+        var transaction = await _db.Transactions
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x =>
+                x.Id == id &&
+                x.PartnerId == _currentUser.PartnerId &&
+                x.DeleteFg == "N");
+
+        if (transaction == null)
+            return null;
 
         return new AmlTransactionDetails
         {
             Transaction = transaction,
-            Customer = await _db.Customers.AsNoTracking()
-                .FirstOrDefaultAsync(x => x.Id == transaction.CustomerId),
-            RiskAssessment = assessment,
-            Decision = await _db.AmlDecisions.AsNoTracking()
-                .FirstOrDefaultAsync(x => x.TransactionId == id),
-            Matches = await _db.ScreeningMatches.AsNoTracking()
-                .Where(x => x.TransactionId == id)
-                .OrderByDescending(x => x.MatchScore)
-                .ToListAsync(),
-            Factors = assessment is null
-                ? Array.Empty<RiskAssessmentFactor>()
-                : await _db.RiskAssessmentFactors.AsNoTracking()
-                    .Where(x => x.RiskAssessmentId == assessment.Id)
-                    .OrderBy(x => x.Id)
-                    .ToListAsync()
+
+            // These related tables are not yet available.
+            Customer = null,
+            RiskAssessment = null,
+            Decision = null,
+
+            Matches = new List<ScreeningMatch>(),
+            Factors = new List<RiskAssessmentFactor>()
         };
     }
 
-    public async Task<int> CreateTransactionAsync(AmlTransaction transaction)
-    {
-        var customerExists = await _db.Customers.AsNoTracking().AnyAsync(x =>
-            x.Id == transaction.CustomerId && x.ClientId == _currentUser.ClientId);
-        if (!customerExists)
-            throw new InvalidOperationException("The selected customer does not exist for this client.");
 
-        transaction.ClientId = _currentUser.ClientId;
-        transaction.CreatedBy = _currentUser.Username;
-        transaction.CreatedDate = DateTime.UtcNow;
-        transaction.Status = "NEW";
-        transaction.CorrelationId = Guid.NewGuid().ToString("N");
+    //public async Task<int> CreateTransactionAsync(AmlTransaction transaction)
+    //{
+    //    if (!_currentUser.IsAuthenticated || _currentUser.PartnerId <= 0 || _currentUser.BranchId <= 0)
+    //    {
+    //        throw new UnauthorizedAccessException(
+    //            "A valid partner and branch are required.");
+    //    }
+    //    var customerExists = await _db.Customers.AsNoTracking().AnyAsync(x =>
+    //        x.Id == transaction.CustomerId && x.PartnerId == _currentUser.PartnerId);
+    //    if (!customerExists)
+    //        throw new InvalidOperationException("The selected customer does not exist for this client.");
 
-        await using var databaseTransaction = await _db.Database.BeginTransactionAsync();
-        _db.Transactions.Add(transaction);
-        await _db.SaveChangesAsync();
-        AddAudit("Create", "AmlTransaction", transaction.Id,
-            $"Created transaction {transaction.TransactionReference}.");
-        await _db.SaveChangesAsync();
-        await databaseTransaction.CommitAsync();
-        return transaction.Id;
-    }
+    //    transaction.PartnerId = _currentUser.PartnerId;
+    //    transaction.CreatedBy = _currentUser.Username;
+    //    transaction.CreatedDate = DateTime.UtcNow;
+    //    transaction.Status = "NEW";
+    //    transaction.CorrelationId = Guid.NewGuid().ToString("N");
+
+    //    await using var databaseTransaction = await _db.Database.BeginTransactionAsync();
+    //    _db.Transactions.Add(transaction);
+    //    await _db.SaveChangesAsync();
+    //    AddAudit("Create", "AmlTransaction", transaction.Id,
+    //        $"Created transaction {transaction.TransactionReference}.");
+    //    await _db.SaveChangesAsync();
+    //    await databaseTransaction.CommitAsync();
+    //    return transaction.Id;
+    //}
 
     public async Task<AmlEvaluationResult?> EvaluateAsync(int transactionId)
     {
         var transaction = await _db.Transactions.FirstOrDefaultAsync(x =>
-            x.Id == transactionId && x.ClientId == _currentUser.ClientId);
+            x.Id == transactionId && x.PartnerId == _currentUser.PartnerId);
         if (transaction is null) return null;
 
         var existingDecision = await _db.AmlDecisions.AsNoTracking()
@@ -237,7 +213,7 @@ public sealed class AmlWorkflowService : IAmlWorkflowService
             return await LoadExistingResultAsync(transaction, existingDecision);
 
         var customer = await _db.Customers.FirstOrDefaultAsync(x =>
-            x.Id == transaction.CustomerId && x.ClientId == _currentUser.ClientId);
+             x.PartnerId == _currentUser.PartnerId);
         if (customer is null)
             throw new InvalidOperationException("The transaction customer no longer exists.");
 
@@ -267,10 +243,8 @@ public sealed class AmlWorkflowService : IAmlWorkflowService
                 SourceOfFunds = customer.SourceOfFunds,
                 Amount = transaction.Amount,
                 Currency = transaction.Currency,
-                ReceivingCountry = transaction.DestinationCountry,
-                PurposeCode = transaction.PurposeCode,
-                RegisteredReceiverCount = transaction.RegisteredReceiverCount,
-                RelationshipCode = transaction.RelationshipCode,
+                ReceivingCountry = transaction.ReceiverCountry,
+                PurposeCode = transaction.PurposeOfRemittance,
                 ScreeningRiskScore = screeningRisk,
                 AdditionalTransactionRiskScore = transactionRuleRisk.Score
             });
@@ -296,7 +270,7 @@ public sealed class AmlWorkflowService : IAmlWorkflowService
 
             var assessment = new RiskAssessment
             {
-                ClientId = _currentUser.ClientId,
+                PartnerId = _currentUser.PartnerId,
                 TransactionId = transaction.Id,
                 CustomerRiskScore = scoring.CustomerRiskScore,
                 TransactionRiskScore = scoring.TransactionRiskScore,
@@ -314,7 +288,7 @@ public sealed class AmlWorkflowService : IAmlWorkflowService
             var assessmentFactors = scoring.Factors.Select(factor =>
                 new RiskAssessmentFactor
                 {
-                    ClientId = _currentUser.ClientId,
+                    PartnerId = _currentUser.PartnerId,
                     RiskAssessmentId = assessment.Id,
                     FactorCode = factor.FactorCode,
                     InputValue = factor.InputValue,
@@ -336,10 +310,9 @@ public sealed class AmlWorkflowService : IAmlWorkflowService
 
             var decision = new AmlDecision
             {
-                ClientId = _currentUser.ClientId,
+                PartnerId = _currentUser.PartnerId,
                 TransactionId = transaction.Id,
                 RiskAssessmentId = assessment.Id,
-                CorrelationId = transaction.CorrelationId ?? Guid.NewGuid().ToString("N"),
                 Decision = decisionValue,
                 Reasons = reasonText,
                 RuleVersions = JoinAndTruncate(appliedVersions, 1000),
@@ -351,13 +324,8 @@ public sealed class AmlWorkflowService : IAmlWorkflowService
             };
             _db.AmlDecisions.Add(decision);
 
-            transaction.Decision = decisionValue;
-            transaction.Status = decisionValue == "ALLOW" ? "CLEARED" : "HELD";
-            transaction.RiskScore = scoring.OverallRiskScore;
-            transaction.RiskLevel = scoring.RiskLevel;
+            transaction.Status = decisionValue == "ALLOW" ? "CLEARED" : "HOLD";
             transaction.ScreeningStatus = screeningStatus;
-            transaction.DecisionReasons = decision.Reasons;
-            transaction.EvaluatedDate = DateTime.UtcNow;
             transaction.UpdatedBy = "AML Engine";
             transaction.UpdatedDate = DateTime.UtcNow;
 
@@ -367,7 +335,7 @@ public sealed class AmlWorkflowService : IAmlWorkflowService
             {
                 alert = new ComplianceAlert
                 {
-                    ClientId = _currentUser.ClientId,
+                    PartnerId = _currentUser.PartnerId,
                     AlertReference = Reference("ALT"),
                     TransactionId = transaction.Id,
                     RiskAssessmentId = assessment.Id,
@@ -381,7 +349,7 @@ public sealed class AmlWorkflowService : IAmlWorkflowService
 
                 complianceCase = new ComplianceCase
                 {
-                    ClientId = _currentUser.ClientId,
+                    PartnerId = _currentUser.PartnerId,
                     CaseReference = Reference("CASE"),
                     AlertId = alert.Id,
                     TransactionId = transaction.Id,
@@ -416,14 +384,14 @@ public sealed class AmlWorkflowService : IAmlWorkflowService
 
     public async Task<IReadOnlyList<ComplianceAlert>> GetAlertsAsync() =>
         await _db.ComplianceAlerts.AsNoTracking()
-            .Where(x => x.ClientId == _currentUser.ClientId)
+            .Where(x => x.PartnerId == _currentUser.PartnerId)
             .OrderByDescending(x => x.CreatedDate)
             .Take(500)
             .ToListAsync();
 
     public Task<ComplianceAlert?> GetAlertAsync(int id) =>
         _db.ComplianceAlerts.AsNoTracking().FirstOrDefaultAsync(x =>
-            x.Id == id && x.ClientId == _currentUser.ClientId);
+            x.Id == id && x.PartnerId == _currentUser.PartnerId);
 
     public async Task<bool> UpdateAlertAsync(int id, string status, string? resolution)
     {
@@ -431,7 +399,7 @@ public sealed class AmlWorkflowService : IAmlWorkflowService
         if (normalizedStatus is "RESOLVED" or "CLOSED" && string.IsNullOrWhiteSpace(resolution))
             throw new InvalidOperationException("A resolution is required before an alert can be closed.");
         var alert = await _db.ComplianceAlerts.FirstOrDefaultAsync(x =>
-            x.Id == id && x.ClientId == _currentUser.ClientId);
+            x.Id == id && x.PartnerId == _currentUser.PartnerId);
         if (alert is null) return false;
 
         alert.Status = normalizedStatus;
@@ -448,14 +416,14 @@ public sealed class AmlWorkflowService : IAmlWorkflowService
 
     public async Task<IReadOnlyList<ComplianceCase>> GetCasesAsync() =>
         await _db.ComplianceCases.AsNoTracking()
-            .Where(x => x.ClientId == _currentUser.ClientId)
+            .Where(x => x.PartnerId == _currentUser.PartnerId)
             .OrderByDescending(x => x.CreatedDate)
             .Take(500)
             .ToListAsync();
 
     public Task<ComplianceCase?> GetCaseAsync(int id) =>
         _db.ComplianceCases.AsNoTracking().FirstOrDefaultAsync(x =>
-            x.Id == id && x.ClientId == _currentUser.ClientId);
+            x.Id == id && x.PartnerId == _currentUser.PartnerId);
 
     public async Task<bool> UpdateCaseAsync(
         int id,
@@ -468,7 +436,7 @@ public sealed class AmlWorkflowService : IAmlWorkflowService
             string.IsNullOrWhiteSpace(disposition))
             throw new InvalidOperationException("A disposition is required for the selected case status.");
         var complianceCase = await _db.ComplianceCases.FirstOrDefaultAsync(x =>
-            x.Id == id && x.ClientId == _currentUser.ClientId);
+            x.Id == id && x.PartnerId == _currentUser.PartnerId);
         if (complianceCase is null) return false;
 
         complianceCase.Status = normalizedStatus;
@@ -488,14 +456,17 @@ public sealed class AmlWorkflowService : IAmlWorkflowService
         AmlTransaction transaction,
         Customer customer)
     {
-        var records = await _db.AmlRecords.AsNoTracking()
-            .Where(x => x.ClientId == _currentUser.ClientId && x.IsActive &&x.IsShared)
-            .ToListAsync();
-        var subjects = new[] { transaction.SenderName, transaction.ReceiverName };
+        var subjects = new[]
+        {
+            transaction.SenderName,
+            transaction.ReceiverName
+        };
         var matches = new List<ScreeningMatch>();
+
 
         foreach (var subject in subjects.Where(x => !string.IsNullOrWhiteSpace(x)))
         {
+            var records = await GetScreeningCandidatesAsync(subject);
             foreach (var record in records)
             {
                 var score = Similarity(subject, record.FullName);
@@ -512,13 +483,13 @@ public sealed class AmlWorkflowService : IAmlWorkflowService
                 if (score < 75) continue;
                 matches.Add(new ScreeningMatch
                 {
-                    ClientId = _currentUser.ClientId,
+                    PartnerId = _currentUser.PartnerId,
                     TransactionId = transaction.Id,
                     AmlRecordId = record.Id,
                     SubjectName = subject,
                     MatchedName = record.FullName,
                     MatchScore = score,
-                    MatchStatus = score >= 95 ? "CONFIRMED_MATCH" : "POTENTIAL_MATCH",
+                    MatchStatus = "POTENTIAL_MATCH", // A name score cannot establish identity.
                     SourceName = record.SourceName,
                     ListVersion = "manual-v1",
                     ComparedFields = "Name, DateOfBirth, Nationality",
@@ -536,8 +507,8 @@ public sealed class AmlWorkflowService : IAmlWorkflowService
     {
         var now = DateTime.UtcNow;
         var rules = await _db.ComplianceRules.AsNoTracking()
-            .Where(x => x.ClientId == _currentUser.ClientId && x.IsActive &&
-                x.ApprovalStatus == "Active" && x.EffectiveFrom <= now &&
+            .Where(x => x.PartnerId == _currentUser.PartnerId && x.IsActive &&
+                x.ApprovalStatus == "APPROVED" && x.EffectiveFrom <= now &&
                 (!x.EffectiveTo.HasValue || x.EffectiveTo >= now))
             .OrderBy(x => x.Priority)
             .ToListAsync();
@@ -560,8 +531,7 @@ public sealed class AmlWorkflowService : IAmlWorkflowService
             {
                 var from = transaction.TransactionDate.AddMinutes(-rule.LookbackMinutes.Value);
                 var count = await _db.Transactions.AsNoTracking().CountAsync(x =>
-                    x.ClientId == _currentUser.ClientId &&
-                    x.CustomerId == transaction.CustomerId &&
+                    x.PartnerId == _currentUser.PartnerId &&
                     x.TransactionDate >= from && x.TransactionDate <= transaction.TransactionDate);
                 triggered = count >= rule.TransactionCount.Value;
             }
@@ -657,36 +627,54 @@ public sealed class AmlWorkflowService : IAmlWorkflowService
         _ => "LOW"
     };
 
-    private static decimal Similarity(string first, string second)
+    private static decimal Similarity(
+    string first,
+    string second)
     {
-        var left = Normalize(first);
-        var right = Normalize(second);
-        if (left.Length == 0 || right.Length == 0) return 0;
-        if (left == right) return 100;
+        var left =
+            AmlNameNormalizer.Normalize(
+                first);
 
-        var distance = Levenshtein(left, right);
-        return Math.Round((1m - distance / (decimal)Math.Max(left.Length, right.Length)) * 100m, 2);
-    }
+        var right =
+            AmlNameNormalizer.Normalize(
+                second);
 
-    private static string Normalize(string value)
-    {
-        var builder = new StringBuilder(value.Length);
-        var previousWasSpace = false;
-        foreach (var character in value.Trim().ToUpperInvariant())
+
+        if (left.Length == 0
+            ||
+            right.Length == 0)
         {
-            if (char.IsLetterOrDigit(character))
-            {
-                builder.Append(character);
-                previousWasSpace = false;
-            }
-            else if (!previousWasSpace)
-            {
-                builder.Append(' ');
-                previousWasSpace = true;
-            }
+            return 0;
         }
-        return builder.ToString().Trim();
+
+
+        if (left == right)
+        {
+            return 100;
+        }
+
+
+        var distance =
+            Levenshtein(
+                left,
+                right);
+
+
+        return Math.Round(
+            (
+                1m
+                -
+                distance
+                /
+                (decimal)Math.Max(
+                    left.Length,
+                    right.Length)
+            )
+            *
+            100m,
+            2);
     }
+
 
     private static int Levenshtein(string left, string right)
     {
@@ -710,7 +698,7 @@ public sealed class AmlWorkflowService : IAmlWorkflowService
     private void AddAudit(string action, string entityType, int entityId, string details) =>
         _db.AuditLogs.Add(new AuditLog
         {
-            ClientId = _currentUser.ClientId,
+            PartnerId = _currentUser.PartnerId,
             UserId = _currentUser.UserId,
             Username = _currentUser.Username,
             Action = action,
@@ -730,4 +718,78 @@ public sealed class AmlWorkflowService : IAmlWorkflowService
     }
 
     private sealed record TransactionRiskResult(int Score, string HighestAction, string RuleVersions);
+    private async Task<List<AmlRecord>> GetScreeningCandidatesAsync(string name)
+    {
+        if (!_currentUser.IsAuthenticated ||
+            _currentUser.UserId <= 0 ||
+            _currentUser.PartnerId <= 0 ||
+            _currentUser.BranchId <= 0)
+        {
+            throw new UnauthorizedAccessException(
+                "A valid partner, branch and user login is required.");
+        }
+
+        var normalizedName = AmlNameNormalizer.Normalize(name);
+
+        if (string.IsNullOrWhiteSpace(normalizedName))
+        {
+            return [];
+        }
+
+        var candidates = await _db.AmlRecords
+            .AsNoTracking()
+            .Where(x =>
+                x.IsActive &&
+                x.DeleteFg == "N" &&
+                (
+                 _currentUser.IsAdmin ||
+                    x.IsGlobal ||
+                    x.PartnerId == _currentUser.PartnerId
+                ))
+            .OrderBy(x => x.FullName)
+            .ThenBy(x => x.Id)
+            .Take(10001)
+            .Select(x => new AmlRecord
+            {
+                Id = x.Id,
+                PartnerId = x.PartnerId,
+                BranchId = x.BranchId,
+                CreatedByUserId = x.CreatedByUserId,
+                IsGlobal = x.IsGlobal,
+                IsActive = x.IsActive,
+                FullName = x.FullName,
+                DateOfBirth = x.DateOfBirth,
+                Nationality = x.Nationality,
+                SourceName = x.SourceName,
+                LastSyncDate = x.LastSyncDate,
+                SourceUpdatedDate = x.SourceUpdatedDate
+            })
+            .ToListAsync();
+
+        if (candidates.Count > 10000)
+        {
+            throw new InvalidOperationException(
+                "AML candidate limit exceeded. Screening was not completed; " +
+                "do not treat this result as clear.");
+        }
+
+        return candidates;
+    }
+    private IQueryable<Customer> GetpartnerReadQuery()
+    {
+        // System/Main Admin can view all customers.
+        var canview = _currentUser.IsAdmin;
+        if (canview)
+        {
+            return _db.Customers.AsNoTracking().IgnoreQueryFilters(new[]
+            {
+                "PartnerFilter",
+            });
+        }
+        // Normal user:
+        // same Partner + exact user who created the customer.
+        return _db.Customers.AsNoTracking().Where(x =>
+            x.PartnerId == _currentUser.PartnerId &&
+            x.CreatedByUserId == _currentUser.UserId);
+    }
 }

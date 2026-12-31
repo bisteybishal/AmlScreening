@@ -20,10 +20,49 @@
         <input asp-for="FullName" placeholder="Enter the complete name" />
         <span asp-validation-for="FullName"></span>
     </div>
+
+    <div class="field">
+        <label asp-for="Aliases"></label>
+        <input asp-for="Aliases" />
+        <span asp-validation-for="Aliases"></span>
+    </div>
+   
     <div class="field">
         <label asp-for="DateOfBirth"></label>
         <input asp-for="DateOfBirth" type="date" />
         <span asp-validation-for="DateOfBirth"></span>
+    </div>
+
+    <div class="field">
+
+        <label asp-for="Gender"></label>
+
+        <select asp-for="Gender">
+
+            <option value="">
+                Select gender
+            </option>
+
+            <option value="Male">
+                Male
+            </option>
+
+            <option value="Female">
+                Female
+            </option>
+
+            <option value="Other">
+                Other
+            </option>
+
+            <option value="Unknown">
+                Unknown
+            </option>
+
+        </select>
+
+        <span asp-validation-for="Gender"></span>
+
     </div>
     <div class="field">
         <label asp-for="Country"></label>
@@ -48,21 +87,58 @@
         <span asp-validation-for="Nationality"></span>
     </div>
     <div class="field">
-        <label asp-for="ReferenceNo"></label>
-        <input asp-for="ReferenceNo" placeholder="e.g. AML-10255" />
-        <span asp-validation-for="ReferenceNo"></span>
+        <label asp-for="Occupation"></label>
+        <input asp-for="Occupation"
+               placeholder="e.g. Politician, Businessman" />
+        <span asp-validation-for="Occupation"></span>
     </div>
-    <div class="field full">
-        <label asp-for="SourceName"></label>
-        <select asp-for="SourceName">
-            <option value="">Select a source</option>
+
+    <div class="field">
+        <label asp-for="Position"></label>
+        <input asp-for="Position"
+               placeholder="e.g. Member of Parliament" />
+        <span asp-validation-for="Position"></span>
+    </div>
+
+    <div class="field">
+        <label asp-for="PoliticalParties"></label>
+        <input asp-for="PoliticalParties"
+               placeholder="Separate multiple values with ;" />
+        <span asp-validation-for="PoliticalParties"></span>
+    </div>
+
+    <div class="field ">
+        <label asp-for="SocialMediaLinks"></label>
+        <textarea asp-for="SocialMediaLinks" >
+    </textarea>
+        <span asp-validation-for="SocialMediaLinks"></span>
+    </div>
+
+
+    <div class="field">
+        <label asp-for="SourceName">Watchlist Source</label>
+        <select asp-for="SourceName" aria-describedby="sourceHelp">
+            <option value="">Select watchlist source</option>
             @foreach (var item in Model.Sources)
             {
                 <option value="@item">@item</option>
             }
         </select>
-        <span asp-validation-for="SourceName"></span>
+        <small id="sourceHelp" class="source_help"> <i class="bi bi-shield-lock"></i> Visible only to authorized users in your organization.</small>
+        <span asp-validation-for="SourceName" class="="text-danger"></span>
     </div>
+
+    <div class="field full">
+        <label asp-for="Description"></label>
+        <textarea asp-for="Description"
+                  rows="4"
+                  placeholder="AML / PEP description">
+    </textarea>
+        <span asp-validation-for="Description"></span>
+    </div>
+
+ 
+   
     <div class="field full">
         <label asp-for="Remarks"></label>
         <textarea asp-for="Remarks" rows="4" placeholder="Add relevant notes or screening details"></textarea>

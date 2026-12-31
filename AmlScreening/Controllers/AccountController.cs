@@ -1,120 +1,299 @@
+using AmlScreening.Application.Interface.Repositories;
+using AmlScreening.Application.Interface.Services;
+using AmlScreening.Application.Security;
 using AmlScreening.Portal.ViewModels;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using System.Runtime.InteropServices;
 using System.Security.Claims;
-using AppAuthenticationService = AmlScreening.Application.Interface.IAuthenticationService;
-using AmlScreening.Application.Security;
+
 
 namespace AmlScreening.Portal.Controllers;
 
 public class AccountController : Controller
 {
-    private readonly AppAuthenticationService _authenticationService;
-    private readonly AmlScreening.Application.Interface.IAuditService _auditService;
-    private readonly ILogger<AccountController> _logger;
+    private readonly IUserSessionRepository _sessionRepository;
+    private readonly IAuthenticationRepository _authenticationRepository;
+    private readonly IErrorLogService _errorLogService;
+    private readonly PasswordHasher<object> _passwordHasher = new();
 
-    public AccountController(
-        AppAuthenticationService authenticationService,
-        AmlScreening.Application.Interface.IAuditService auditService,
-        ILogger<AccountController> logger)
+    public AccountController(IUserSessionRepository sessionRepository, IAuthenticationRepository authenticationRepository, IErrorLogService errorLogService)
     {
-        _authenticationService = authenticationService;
-        _auditService = auditService;
-        _logger = logger;
+        _sessionRepository = sessionRepository;
+        _authenticationRepository = authenticationRepository;
+        _errorLogService = errorLogService;
+    }
+ [AllowAnonymous]
+    [HttpGet]
+    public IActionResult Login()
+    {
+        if (User.Identity?.IsAuthenticated == true)
+        {
+            return RedirectToAction("Index", "Dashboard");
+        }
+
+        return View();
     }
 
-    [HttpGet]
-    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
-    public IActionResult Login() => View(new LoginViewModel());
-
+    [AllowAnonymous]
     [HttpPost]
-    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
     [EnableRateLimiting("login")]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Login(LoginViewModel model)
     {
         if (!ModelState.IsValid)
             return View(model);
-
-        AmlScreening.Application.Models.LoginResult result;
+		 string? partnerCode = string.Empty;
         try
         {
-            result = await _authenticationService.LoginAsync(model.UserName, model.Password);
-        }
-        catch (Exception exception)
-        {
-            _logger.LogError(exception, "Login processing failed for username {Username}.", model.UserName);
-            ModelState.AddModelError(string.Empty,
-                "Login is temporarily unavailable. Please try again later.");
-            return View(model);
-        }
-        if (!result.Success)
-        {
-            ModelState.AddModelError(string.Empty, result.Message);
-            return View(model);
-        }
-
-        var claims = new List<Claim>
-        {
-            new(ClaimTypes.NameIdentifier, result.UserId.ToString()),
-            new(AppClaimTypes.ClientId, result.ClientId.ToString()),
-            new(ClaimTypes.Name, result.Username ?? string.Empty),
-            new("FullName", result.FullName ?? string.Empty),
-            new(ClaimTypes.Role, result.Role ?? string.Empty)
-        };
-        claims.AddRange(result.Permissions.Select(permission =>
-            new Claim(AppPermissions.ClaimType, permission)));
-        var identity = new ClaimsIdentity(
-            claims,
-            CookieAuthenticationDefaults.AuthenticationScheme);
-        var principal = new ClaimsPrincipal(identity);
-
-        await HttpContext.SignInAsync(
-            CookieAuthenticationDefaults.AuthenticationScheme,
-            principal,
-            new AuthenticationProperties
+            var loginuser = await _authenticationRepository.GetByUsernameAsync(model.UserName.Trim());
+            if (loginuser == null)
             {
-                IsPersistent = model.RememberMe,
-                AllowRefresh = true,
-                ExpiresUtc = model.RememberMe
-                    ? DateTimeOffset.UtcNow.AddHours(8)
-                    : null
-            });
-        HttpContext.User = principal;
-        try
-        {
-            await _auditService.WriteAsync(new(
-                "Login", "Session", result.UserId.ToString(), "Successful portal login."));
-        }
-        catch (Exception exception)
-        {
-            _logger.LogError(exception, "Unable to write login audit for user {UserId}.", result.UserId);
-        }
+                ModelState.AddModelError(
+                    string.Empty,
+                    "Invalid username or password.");
 
-        return RedirectToAction("Index", "Dashboard");
+                return View(model);
+            }
+			partnerCode = loginuser.PartnerCode;
+            var passwordResult = _passwordHasher.VerifyHashedPassword(null!, loginuser.PasswordHash, model.Password);
+
+            if (passwordResult == PasswordVerificationResult.Failed)
+            {
+                await _authenticationRepository.RecordFailedLoginAsync(loginuser.UserId);
+
+                ModelState.AddModelError(
+                    string.Empty,
+                    "Invalid username or password.");
+
+                return View(model);
+            }
+            if (!loginuser.Permissions.Contains(AppPermissions.Portal.Access, StringComparer.OrdinalIgnoreCase))
+            {
+                ModelState.AddModelError(
+                    string.Empty,
+                    "Portal access is not enabled.");
+
+                return View(model);
+            }
+            var sessionId =
+               Guid.NewGuid();
+
+
+            var ipAddress =
+                HttpContext
+                    .Connection
+                    .RemoteIpAddress?
+                    .ToString()
+                ?? "unknown";
+
+
+            var userAgent =
+                Request.Headers
+                    .UserAgent
+                    .ToString();
+
+
+            var sessionResult =
+                await _sessionRepository.StartAsync(
+                    sessionId,
+                    loginuser.UserId,
+                    loginuser.PartnerId,
+                    loginuser.BranchId,
+                    ipAddress,
+                    userAgent);
+
+
+            if (sessionResult == -2)
+            {
+                ModelState.AddModelError(
+                    string.Empty,
+                    "This user already has an active session.");
+
+                return View(model);
+            }
+
+
+            if (sessionResult != 1)
+            {
+                ModelState.AddModelError(
+                    string.Empty,
+                    "Unable to start login session.");
+
+                return View(model);
+            }
+
+
+            var claims =
+                new List<Claim>
+                {
+                new(
+                    ClaimTypes.NameIdentifier,
+                    loginuser.UserId.ToString()),
+
+                new(
+                    ClaimTypes.Name,
+                    loginuser.Username),
+
+                new(
+                    AppClaimTypes.PartnerId,
+                    loginuser.PartnerId.ToString()),
+
+                new(
+                    AppClaimTypes.BranchId,
+                    loginuser.BranchId.ToString()),
+					 new(
+        AppClaimTypes.PartnerCode,
+        loginuser.PartnerCode),
+
+                new(
+                    AppClaimTypes.PartnerName,
+                    loginuser.PartnerName),
+
+                new(
+                    AppClaimTypes.BranchName,
+                    loginuser.BranchName),
+
+                new(
+                    AppClaimTypes.SessionId,
+                    sessionId.ToString("D"))
+                };
+
+
+            foreach (var role in loginuser.Roles)
+            {
+                claims.Add(
+                    new Claim(
+                        ClaimTypes.Role,
+                        role));
+            }
+
+
+            foreach (var permission
+                     in loginuser.Permissions)
+            {
+                claims.Add(
+                    new Claim(
+                        AppPermissions.ClaimType,
+                        permission));
+            }
+
+
+            var identity =
+                new ClaimsIdentity(
+                    claims,
+                    CookieAuthenticationDefaults
+                        .AuthenticationScheme);
+
+
+            var principal =
+                new ClaimsPrincipal(identity);
+
+
+            await HttpContext.SignInAsync(
+                CookieAuthenticationDefaults
+                    .AuthenticationScheme,
+                principal,
+                new AuthenticationProperties
+                {
+                    IsPersistent = false,
+
+                    AllowRefresh = true,
+
+                });
+
+
+            return RedirectToAction(
+                "Index",
+                "Dashboard");
+        }
+        catch (Exception ex)
+        {
+            var errorId =
+                await _errorLogService.LogAsync(
+                    ex,
+                    nameof(AccountController),
+                    nameof(Login),
+                    partnerCode);
+
+            ModelState.AddModelError(
+                string.Empty,
+                errorId.HasValue
+                    ? $"Unable to sign in. Error reference: {errorId}"
+                    : "Unable to sign in.");
+
+            return View(model);
+        }
     }
 
+
+    [Authorize]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Logout()
     {
         try
         {
-            await _auditService.WriteAsync(new(
-                "Logout", "Session", User.FindFirstValue(ClaimTypes.NameIdentifier), "Portal logout."));
+
+            var userIdValue =
+                User.FindFirstValue(
+                    ClaimTypes.NameIdentifier);
+
+            var sessionValue =
+                User.FindFirstValue(
+                    AppClaimTypes.SessionId);
+
+
+            if (long.TryParse(
+                    userIdValue,
+                    out var userId)
+                &&
+                Guid.TryParse(
+                    sessionValue,
+                    out var sessionId))
+            {
+                await _sessionRepository
+                    .EndAsync(
+                        sessionId,
+                        userId);
+            }
+
+
+            await HttpContext.SignOutAsync(
+                CookieAuthenticationDefaults
+                    .AuthenticationScheme);
+
+
+            return RedirectToAction(
+                nameof(Login));
         }
-        catch (Exception exception)
+        catch (Exception ex)
         {
-            _logger.LogError(exception, "Unable to write logout audit.");
+            await _errorLogService.LogAsync(
+                ex,
+                nameof(AccountController),
+                nameof(Logout),
+                User.FindFirstValue(
+                    AppClaimTypes.PartnerCode));
+
+            await HttpContext.SignOutAsync(
+                CookieAuthenticationDefaults
+                    .AuthenticationScheme);
+
+            return RedirectToAction(
+                nameof(Login));
         }
-        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-        return RedirectToAction("Login");
     }
 
+    [AllowAnonymous]
     [HttpGet]
-    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
-    public IActionResult AccessDenied() => View();
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public IActionResult AccessDenied()
+    {
+        Response.StatusCode = StatusCodes.Status403Forbidden;
+        return View();
+    }
 }

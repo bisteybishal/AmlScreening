@@ -1,18 +1,15 @@
 ﻿using AmlScreening.Domain.Common;
-using System;
-using System.Collections.Generic;
-using System.Text;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace AmlScreening.Domain.Entities
 {
-    public class AmlRecord : BaseEntity, IUserOwnedEntity
+    public class AmlRecord : BaseEntity
     {
-        public int ClientId { get; set; }
+        public int PartnerId { get; set; }
 
-        public long OwnerUserId { get; set; }
+        public int BranchId { get; set; }
 
-        public bool IsShared { get; set; }
-
+        public long? CreatedByUserId { get; set; }
         public string RecordType { get; set; } = string.Empty;
 
         public string FullName { get; set; } = string.Empty;
@@ -24,10 +21,39 @@ namespace AmlScreening.Domain.Entities
         public string? Nationality { get; set; }
 
         public string ReferenceNo { get; set; } = string.Empty;
+        // watchlist source relationship
+        public int? SourceId { get; set; }
 
         public string SourceName { get; set; } = string.Empty;
+        public AmlWatchlistSource? WatchlistSource { get; set; }
 
         public string? Remarks { get; set; }
+        public byte[]? Photo { get; set; }
+
+        public string? PhotoContentType { get; set; }
+        [NotMapped]
+        public bool HasPhoto { get; set; }
+        public string? NormalizedName { get; set; }
+
+        public string? NamePrefix { get; set; }
+
+        public DateTime? LastSyncDate { get; set; }
+
+        public DateTime? SourceUpdatedDate { get; set; }
+        public bool IsGlobal { get; set; }
+
+        public string? Aliases { get; set; }
+
+        public string? Occupation { get; set; }
+
+        public string? Position { get; set; }
+
+        public string? PoliticalParties { get; set; }
+
+        public string? SocialMediaLinks { get; set; }
+
+        public string? Description { get; set; }
+        public string? Gender { get; set; }
 
         public void Activate()
         {
@@ -38,15 +64,7 @@ namespace AmlScreening.Domain.Entities
         {
             IsActive = false;
         }
-    }
-    public class PagedResult<T>
-    {
-        public IReadOnlyList<T> Items { get; set; } = [];
-        public int TotalCount { get; set; }
-        public int PageNumber { get; set; }
-        public int PageSize { get; set; }
 
-        public int TotalPages =>
-            (int)Math.Ceiling(TotalCount / (double)PageSize);
     }
+   
 }

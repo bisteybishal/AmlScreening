@@ -6,12 +6,31 @@ public interface IComplianceRuleRepository
 {
     Task<IReadOnlyList<ComplianceRule>> GetAllAsync();
     Task<ComplianceRule?> GetByIdAsync(int id);
-    Task<int> CreateAsync(ComplianceRule rule);
-    Task<bool> UpdateAsync(
-        ComplianceRule rule,
-        string updatedBy);
+    Task<long> CreatePendingAsync(ComplianceRule rule,
+         long makeruserid, string makerusername);
 
-    Task<bool> DeleteAsync(
+    Task<long> CreatePendingVersionAsync(
+        int approvedRuleId,
+        ComplianceRule changedRule,
+        long makerUserId,
+        string makerUsername);
+    Task<bool> UpdatePendingAsync(ComplianceRule rule, long currentUserId, string userName);
+
+    Task<ComplianceRule?> GetPendingForReviewAsync(int id);
+
+    Task<ComplianceRule?> GetActiveVersionAsync(string ruleCode);
+
+    Task<bool> ApproveAsync(
         int id,
-        string deletedBy);
+        long checkerUserId,
+        string checkerUsername,
+        byte[] rowVersion);
+
+    Task<bool> DeletePendingAsync(
+        int id,
+        long currentUserId,
+        string deletedBy, byte[] rowVersion);
+
+    Task<IReadOnlyList<ComplianceRule>> GetRuleHistoryAsync(string ruleCode);
+    Task<bool> CheckerDecisionAsync(int id, string decisionType, string remarks, long checkerUserId, string checkerUsername, byte[] rowversion);
 }

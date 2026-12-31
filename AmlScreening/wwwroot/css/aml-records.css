@@ -17,3 +17,21 @@
 /* AML record pagination */
 .records-pagination{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 16px;border-top:1px solid var(--line);background:#fbfcfd}.records-pagination>span{font-size:11px;color:var(--muted)}.records-pagination>div{display:flex;align-items:center;gap:6px}.page-button,.page-number{height:34px;display:inline-flex;align-items:center;justify-content:center;border:1px solid #ccd8e2;border-radius:6px;background:#fff;color:#29465e;font-size:11px;font-weight:650;text-decoration:none}.page-button{gap:5px;padding:0 11px}.page-number{width:34px}.page-button:hover,.page-number:hover{border-color:#079e94;color:#078c83;background:#f1fbfa}.page-number.active{border-color:#079e94;background:#079e94;color:#fff}.page-button.disabled{pointer-events:none;opacity:.45}
 @media(max-width:650px){.records-pagination{align-items:flex-start;flex-direction:column}.records-pagination>div{width:100%;overflow-x:auto;padding-bottom:3px}.page-button{white-space:nowrap}}
+
+
+/* Watchlist source information */
+
+.field .source-help {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 6px;
+    color: #64748b;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+    .field .source-help i {
+        color: #079e94;
+        font-size: 12px;
+    }

@@ -4,11 +4,22 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>548380cc-2793-4fb5-a802-30092e0082d0</UserSecretsId>
   </PropertyGroup>
 
+
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.12" />
     <ProjectReference Include="..\AmlScreening.Application\AmlScreening.Application.csproj" />
     <ProjectReference Include="..\AmlScreening.Infrastructure\AmlScreening.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Folder Include="Security\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="wwwroot\Images\pep-sanction-login.png" />
   </ItemGroup>
 
 </Project>
