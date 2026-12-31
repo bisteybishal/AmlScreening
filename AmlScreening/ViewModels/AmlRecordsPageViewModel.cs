@@ -121,7 +121,7 @@ public sealed class AmlRecordInputModel
     [StringLength(150)]
     [Display(
         Name =
-            "Source name")]
+            "Watchlist  Source")]
     public string SourceName { get; set; }
         = string.Empty;
 
@@ -162,7 +162,7 @@ public sealed class AmlRecordInputModel
 
 
     public IReadOnlyList<string> Nationalities { get; set;} = AmlRecordOptions.Nationalities;
-    public IReadOnlyList<string> Sources{ get; set; } = AmlRecordOptions.Sources;
+    public IReadOnlyList<string> Sources{ get; set; } = Array.Empty<string>();
 }
 
 

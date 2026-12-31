@@ -1,14 +1,15 @@
 @model AmlScreening.Portal.ViewModels.ComplianceRuleViewModel
 
 @{
-    ViewData["Title"] =
-        "Add Compliance Rule";
+    ViewData["Title"] = "Add Compliance Rule";
 }
 
 @section Styles {
+
     <link rel="stylesheet"
           href="~/css/workflow.css"
           asp-append-version="true" />
+
 }
 
 
@@ -39,13 +40,39 @@
         @Html.AntiForgeryToken()
 
 
-        <div asp-validation-summary="ModelOnly"
-             class="text-danger">
+        <!-- VALIDATION SUMMARY -->
+
+        <div asp-validation-summary="All"
+             class="text-danger mb-3"
+             role="alert">
         </div>
 
 
         <div class="row g-3">
 
+
+            <!-- =================================== -->
+            <!-- BASIC RULE INFORMATION              -->
+            <!-- =================================== -->
+
+            <div class="col-12">
+
+                <div class="border-bottom pb-2 mb-2">
+
+                    <h6 class="fw-semibold mb-1">
+                        Basic Information
+                    </h6>
+
+                    <small class="text-muted">
+                        Enter the compliance rule code and name.
+                    </small>
+
+                </div>
+
+            </div>
+
+
+            <!-- RULE CODE -->
 
             <div class="col-md-6">
 
@@ -55,7 +82,8 @@
                 </label>
 
                 <input asp-for="RuleCode"
-                       class="form-control" />
+                       class="form-control"
+                       placeholder="e.g. AML_001" />
 
                 <span asp-validation-for="RuleCode"
                       class="text-danger">
@@ -63,6 +91,8 @@
 
             </div>
 
+
+            <!-- RULE NAME -->
 
             <div class="col-md-6">
 
@@ -72,75 +102,27 @@
                 </label>
 
                 <input asp-for="RuleName"
-                       class="form-control" />
+                       class="form-control"
+                       placeholder="e.g. High Value Transaction" />
+
+                <span asp-validation-for="RuleName"
+                      class="text-danger">
+                </span>
 
             </div>
 
 
-            <div class="col-md-6">
+            <!-- =================================== -->
+            <!-- DYNAMIC RULE CONFIGURATION          -->
+            <!-- =================================== -->
 
-                <label asp-for="RuleType"
-                       class="form-label">
-                    Rule Type
-                </label>
-
-                <input asp-for="RuleType"
-                       class="form-control" />
-
-            </div>
+            <partial name="_RuleConfiguration"   model="Model" />
 
 
-            <div class="col-md-6">
-
-                <label asp-for="ThresholdAmount"
-                       class="form-label">
-                    Threshold Amount
-                </label>
-
-                <input asp-for="ThresholdAmount"
-                       class="form-control" />
-
-            </div>
-
-
-            <div class="col-md-4">
-
-                <label asp-for="Currency"
-                       class="form-label">
-                    Currency
-                </label>
-
-                <input asp-for="Currency"
-                       class="form-control" />
-
-            </div>
-
-
-            <div class="col-md-4">
-
-                <label asp-for="LookbackMinutes"
-                       class="form-label">
-                    Lookback Minutes
-                </label>
-
-                <input asp-for="LookbackMinutes"
-                       class="form-control" />
-
-            </div>
-
-
-            <div class="col-md-4">
-
-                <label asp-for="TransactionCount"
-                       class="form-label">
-                    Transaction Count
-                </label>
-
-                <input asp-for="TransactionCount"
-                       class="form-control" />
-
-            </div>
-
+            <!-- =================================== -->
+            <!-- RISK CONFIGURATION                  -->
+            <!-- =================================== -->
+            <!-- RISK SCORE -->
 
             <div class="col-md-4">
 
@@ -150,12 +132,24 @@
                 </label>
 
                 <input asp-for="RiskScore"
+                       type="number"
                        class="form-control"
                        min="0"
-                       max="100" />
+                       max="100"
+                       placeholder="Enter risk score" />
+
+                <span asp-validation-for="RiskScore"
+                      class="text-danger">
+                </span>
+
+                <div class="form-text">
+                    Enter a risk score between 0 and 100.
+                </div>
 
             </div>
 
+
+            <!-- ACTION -->
 
             <div class="col-md-4">
 
@@ -181,8 +175,18 @@
 
                 </select>
 
+                <span asp-validation-for="Action"
+                      class="text-danger">
+                </span>
+
+                <div class="form-text">
+                    Recommended action when the rule triggers.
+                </div>
+
             </div>
 
+
+            <!-- PRIORITY -->
 
             <div class="col-md-4">
 
@@ -192,15 +196,57 @@
                 </label>
 
                 <input asp-for="Priority"
+                       type="number"
                        class="form-control"
-                       min="1" />
+                       min="1"
+                       placeholder="Enter priority" />
+
+                <span asp-validation-for="Priority"
+                      class="text-danger">
+                </span>
+
+                <div class="form-text">
+                    Lower values are evaluated first.
+                </div>
 
             </div>
+
+
+            <!-- =================================== -->
+            <!-- MAKER CHECKER INFORMATION           -->
+            <!-- =================================== -->
+
+            <div class="col-12">
+
+                <div class="alert alert-info mt-3 mb-0">
+
+                    <strong>
+                        Approval Required
+                    </strong>
+
+                    <div class="small mt-1">
+
+                        This compliance rule will be submitted
+                        for approval. The rule will become eligible
+                        for screening only after approval by an
+                        authorized checker and its effective date
+                        is reached.
+
+                    </div>
+
+                </div>
+
+            </div>
+
 
         </div>
 
 
-        <div class="mt-4 d-flex gap-2">
+        <!-- ======================================= -->
+        <!-- FORM ACTIONS                            -->
+        <!-- ======================================= -->
+
+        <div class="mt-4 d-flex justify-content-end gap-2">
 
             <a asp-action="Index"
                class="btn btn-light">
@@ -213,7 +259,7 @@
             <button type="submit"
                     class="workflow-primary">
 
-                Save Pending Rule
+                Submit for Approval
 
             </button>
 
@@ -225,5 +271,11 @@
 
 
 @section Scripts {
+
     <partial name="_ValidationScriptsPartial" />
+
+    <script src="~/js/compliance-rules.js"
+            asp-append-version="true">
+    </script>
+
 }

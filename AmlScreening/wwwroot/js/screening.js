@@ -71,7 +71,7 @@
         } else {
             timer = setTimeout(
                 () => search(name, url, version),
-                500
+                250
             );
         }
     }
@@ -119,9 +119,24 @@
             // Our Razor partial HTML-encodes displayed data.
             results.innerHTML = html;
 
+            // Search validation or processing error
             if (results.querySelector(".alert-danger")) {
+
                 status.textContent =
-                    "Search could not be completed. See the message below.";
+                    "Search could not be completed. " +
+                    "See the message below.";
+
+                return;
+            }
+            // Elasticsearch fallback or incomplete search
+            if (results.querySelector(
+                '[data-screening-limited="true"]'
+            )) {
+
+                status.textContent =
+                    "Additional verification is required. " +
+                    "Please review the warning below.";
+
                 return;
             }
 
@@ -129,9 +144,41 @@
                 ".screening-card"
             ).length;
 
+            // Multiple screening information
+            const batch = results.querySelector(
+                ".screening-batch"
+            );
+
+            if (batch) {
+
+                const searched = Number(
+                    batch.dataset.searchedCount || 0
+                );
+
+                const matched = Number(
+                    batch.dataset.matchedCount || 0
+                );
+
+                const unmatched = Number(
+                    batch.dataset.unmatchedCount || 0
+                );
+
+                status.textContent =
+                    `${searched} names searched. ` +
+                    `${matched} with potential matches. ` +
+                    `${unmatched} without matches. ` +
+                    `This is not a clearance decision.`;
+
+                return;
+            }
+
+            // Single screening information
             status.textContent = count > 0
-                ? `${count} result cards displayed. Select a record to view details.`
-                : "No matching names found. This is not a clearance decision.";
+                ? `${count} potential matches found. ` +
+                `Select a record to review the details.`
+
+                : "No matching names found. " +
+                "This is not a clearance decision.";
         } catch (error) {
             if (
                 error.name === "AbortError" ||

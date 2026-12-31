@@ -28,17 +28,18 @@ public sealed class ComplianceRule : BaseEntity, IPartnerOwnedEntity
     // Maker Checker
     public string ApprovalStatus { get; set; } = "PENDING";
     public long? MakerUserId { get; set; }
-
     public long? ApprovedByUserId { get; set; }
-
     public int Priority { get; set; } = 100;
-
-
     public string? ApprovedBy { get; set; }
-
     public DateTime? ApprovedDate { get; set; }
+    // CHECKER REVIEW INFORMATION
+    public string? CheckerRemarks { get; set; }
 
+    public long? ReviewedByUserId { get; set; }
+
+    public string? ReviewedBy { get; set; }
+
+    public DateTime? ReviewedDate { get; set; }
     public DateTime EffectiveFrom { get; set; } = DateTime.UtcNow;
-
     public DateTime? EffectiveTo { get; set; }
 }

@@ -4,72 +4,43 @@ using AmlScreening.Application.Interface.Provider;
 using AmlScreening.Domain.Entities;
 using AmlScreening.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace AmlScreening.Infrastructure.Repositories;
 
-
-public sealed class AmlImportRepository
-    : IAmlImportRepository
+public sealed class AmlImportRepository : IAmlImportRepository
 {
-    private readonly AmlScreeningDbContext
-        _db;
-
-    private readonly ICurrentUserContext
-        _currentUser;
-
-
-    public AmlImportRepository(
-        AmlScreeningDbContext db,
-        ICurrentUserContext currentUser)
+    private readonly AmlScreeningDbContext _db;
+    private readonly ICurrentUserContext _currentUser;
+    private readonly IConfiguration _configuration;
+    public AmlImportRepository(AmlScreeningDbContext db, ICurrentUserContext currentUser, IConfiguration configuration)
     {
-        _db =
-            db;
-
-        _currentUser =
-            currentUser;
+        _db = db;
+        _currentUser = currentUser;
+        _configuration = configuration;
     }
-
-
-    // =========================================================
     // SAVE EXTERNAL AML SOURCE
-    // =========================================================
-
-    public async Task<int> SaveAsync(
-        string sourceCode,
-        IReadOnlyList<AmlRecord> records,
-        CancellationToken cancellationToken = default)
+    public async Task<int> SaveAsync(string sourceCode, IReadOnlyList<AmlRecord> records, CancellationToken cancellationToken = default)
     {
         EnsureSignedIn();
+        sourceCode = sourceCode?.Trim().ToUpperInvariant() ?? string.Empty;
 
-
-        sourceCode =
-            sourceCode?
-                .Trim()
-                .ToUpperInvariant()
-            ?? string.Empty;
-
-
-        // -----------------------------------------------------
         // SOURCE VALIDATION
-        // -----------------------------------------------------
 
         if (sourceCode is not ("UN" or "EU"))
         {
-            throw new ArgumentException(
-                "Unsupported AML source.",
-                nameof(sourceCode));
+            throw new ArgumentException("Unsupported AML source.", nameof(sourceCode));
         }
 
+        var watchlist = await ResolveVendorSourceAsync(sourceCode, cancellationToken);
 
         if (records == null)
         {
-            throw new ArgumentNullException(
-                nameof(records));
+            throw new ArgumentNullException(nameof(records));
         }
 
 
-        var now =
-            DateTime.UtcNow;
+        var now = DateTime.UtcNow;
 
 
         // -----------------------------------------------------
@@ -127,33 +98,16 @@ public sealed class AmlImportRepository
          * to this source.
          */
 
-        var existing =
-            await _db
-                .AmlRecords
-
-                .IgnoreQueryFilters()
-
+        var existing = await _db.AmlRecords.IgnoreQueryFilters()
                 .Where(
-                    record =>
-                        record.IsGlobal 
-
-                        &&
-
-                        record.SourceName ==
-                            sourceCode
-
-                        &&
-
-                        record.DeleteFg ==
-                            "N")
-
-                .ToListAsync(
-                    cancellationToken);
+                    record => record.IsGlobal &&
+                        //record.SourceName == sourceCode
+                        record.SourceId == watchlist.SourceId &&
+                        record.DeleteFg == "N")
+                .ToListAsync(cancellationToken);
 
 
-        // -----------------------------------------------------
         // EXISTING LOOKUP
-        // -----------------------------------------------------
 
         var existingByReference =
             existing
@@ -182,9 +136,7 @@ public sealed class AmlImportRepository
                     .OrdinalIgnoreCase);
 
 
-        // -----------------------------------------------------
         // INSERT / UPDATE
-        // -----------------------------------------------------
 
         foreach (var sourceRecord in incoming)
         {
@@ -221,9 +173,7 @@ public sealed class AmlImportRepository
 
 
 
-            // =================================================
             // UPDATE EXISTING GLOBAL RECORD
-            // =================================================
 
             if (existingByReference
                 .TryGetValue(
@@ -260,6 +210,7 @@ public sealed class AmlImportRepository
                  * Do not trust SourceName coming
                  * from XML/provider mapper.
                  */
+                existingRecord.SourceId = watchlist.SourceId;
 
                 existingRecord.SourceName =
                     sourceCode;
@@ -303,9 +254,7 @@ public sealed class AmlImportRepository
             }
 
 
-            // =================================================
             // INSERT NEW GLOBAL RECORD
-            // =================================================
 
             var newRecord =
                 new AmlRecord
@@ -315,10 +264,10 @@ public sealed class AmlImportRepository
                      * global UN/EU record.
                      */
 
-                    PartnerId =_currentUser.PartnerId,
+                    PartnerId = _currentUser.PartnerId,
 
-                    BranchId =_currentUser.BranchId,
-                       
+                    BranchId = _currentUser.BranchId,
+
 
 
                     /*
@@ -359,7 +308,7 @@ public sealed class AmlImportRepository
                     ReferenceNo =
                         referenceNo,
 
-
+                    SourceId=watchlist.SourceId,
                     SourceName =
                         sourceCode,
 
@@ -396,7 +345,7 @@ public sealed class AmlImportRepository
 
                     CreatedBy =
                         _currentUser.Username,
-                    IsGlobal=true,
+                    IsGlobal = true,
 
 
                     DeleteFg =
@@ -467,12 +416,7 @@ public sealed class AmlImportRepository
 
         return incoming.Count;
     }
-
-
-    // =========================================================
     // AUTHENTICATION
-    // =========================================================
-
     private void EnsureSignedIn()
     {
         if (!_currentUser.IsAuthenticated
@@ -483,14 +427,8 @@ public sealed class AmlImportRepository
                 "Login required.");
         }
     }
-
-
-    // =========================================================
     // HELPERS
-    // =========================================================
-
-    private static string? NullIfWhiteSpace(
-        string? value)
+    private static string? NullIfWhiteSpace(string? value)
     {
         return string.IsNullOrWhiteSpace(
                 value)
@@ -499,11 +437,7 @@ public sealed class AmlImportRepository
 
             : value.Trim();
     }
-
-
-    private static string NormalizeRequired(
-        string? value,
-        string defaultValue)
+    private static string NormalizeRequired(string? value, string defaultValue)
     {
         return string.IsNullOrWhiteSpace(
                 value)
@@ -511,5 +445,33 @@ public sealed class AmlImportRepository
             ? defaultValue
 
             : value.Trim();
+    }
+
+    private async Task<AmlWatchlistSource> ResolveVendorSourceAsync(string sourceCode, CancellationToken cancellationToken)
+    {
+        EnsureSignedIn();
+        if (!_currentUser.HasPermission(AppPermissions.AmlSource.Sync))
+        {
+            throw new UnauthorizedAccessException("Watchlist synchronization permission is required.");
+        }
+        var configuredPartner = _configuration["AmlVendor:PartnerId"];
+        var configuredUser = _configuration["AmlVendor:UserId"];
+
+        if (!int.TryParse(configuredPartner, out var vendorPartnerId) || vendorPartnerId <= 0 || !long.TryParse(configuredUser, out var vendorUserId) ||
+            vendorUserId <= 0 || _currentUser.PartnerId != vendorPartnerId || _currentUser.UserId != vendorUserId)
+        {
+            throw new UnauthorizedAccessException("Only the configured vendor account can update shared watchlists.");
+        }
+        var source = await _db.AmlWatchlistSources.AsNoTracking().SingleOrDefaultAsync(
+           x => x.SourceCode == sourceCode &&
+           x.SourceOwner == "VENDOR" &&
+           x.IsGlobal &&
+           x.IsActive, cancellationToken
+            );
+        if (source == null)
+        {
+            throw new InvalidOperationException("Vendor watchlist source is unavailable.");
+        }
+        return source;
     }
 }

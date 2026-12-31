@@ -20,5 +20,10 @@ namespace AmlScreening.Application.Models
                 ? 0
                 : (int)Math.Ceiling(
                     TotalCount / (double)PageSize);
+        // AML Instant Search
+
+        public bool UsedElasticSearch { get; init; }
+        public bool UsedSqlFallback { get; init; }
+        public bool SearchTruncated { get; init; }
     }
 }

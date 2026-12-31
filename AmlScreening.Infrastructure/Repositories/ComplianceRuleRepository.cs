@@ -313,6 +313,61 @@ namespace AmlScreening.Infrastructure.Repositories
 
             return affected > 0;
         }
+
+        public async Task<IReadOnlyList<ComplianceRule>> GetRuleHistoryAsync(string rulecode)
+        {
+            EnsurePartnerContext();
+            if (string.IsNullOrWhiteSpace(rulecode))
+            {
+                return Array.Empty<ComplianceRule>();
+            }
+            using var connection = _dBConnectionFactory.CreateConnection();
+            var rules = await connection.QueryAsync<ComplianceRule>("dbo.spa_ComplianceRules_GetHistory", new
+            {
+                PartnerId = _currentUser.PartnerId,
+                rulecode = NormalizeRequired(rulecode)
+            },
+            commandType: CommandType.StoredProcedure);
+            return rules.AsList();
+        }
+        public async Task<bool> CheckerDecisionAsync(int id, string decisionType, string remarks, long checkerUserId, string checkerUsername, byte[] rowversion)
+        {
+            EnsurePartnerContext();
+            EnsureCurrentUser(checkerUserId);
+            if (id <= 0)
+            {
+                throw new ArgumentException(
+                    "Invalid compliance rule.",
+                    nameof(id));
+            }
+            var normalizedDecision = NormalizeRequired(decisionType).ToUpperInvariant();
+            if (normalizedDecision is not ("REQUEST_CHANGES" or "REJECT"))
+            {
+                throw new AggregateException("Invalid Checker Decision.");
+            }
+            var normalizedRemarks = NormalizeRequired(remarks);
+            if (normalizedRemarks.Length > 1000)
+            {
+                throw new ArgumentException("Remarks cannot exceed 1000 characters.");
+            }
+            if (rowversion is not { Length: 8 })
+            {
+                throw new ArgumentException("Invalid Rule Version");
+
+            }
+            using var connection = _dBConnectionFactory.CreateConnection();
+            var affected = await connection.QuerySingleAsync<int>("dbo.spa_ComplianceRules_CheckerDecision", new
+            {
+                Id = id,
+                PartnerId = _currentUser.PartnerId,
+                checkerUserId = checkerUserId,
+                checkerUsername = NormalizeRequired(checkerUsername),
+                decisionType = normalizedDecision,
+                remarks = normalizedRemarks,
+                RowVersion = rowversion
+            }, commandType: CommandType.StoredProcedure);
+            return affected ==1;
+        }
         private void EnsurePartnerContext()
         {
             if (!_currentUser.IsAuthenticated)
@@ -335,8 +390,7 @@ namespace AmlScreening.Infrastructure.Repositories
                     "Current partner is invalid.");
             }
         }
-        private void EnsureCurrentUser(
-        long suppliedUserId)
+        private void EnsureCurrentUser(long suppliedUserId)
         {
             if (suppliedUserId <= 0
                 ||
@@ -347,8 +401,7 @@ namespace AmlScreening.Infrastructure.Repositories
                     "The supplied user does not match the authenticated user.");
             }
         }
-        private static string NormalizeRequired(
-        string? value)
+        private static string NormalizeRequired(string? value)
         {
             if (string.IsNullOrWhiteSpace(
                     value))
@@ -360,8 +413,7 @@ namespace AmlScreening.Infrastructure.Repositories
 
             return value.Trim();
         }
-        private static string? NullIfWhiteSpace(
-       string? value)
+        private static string? NullIfWhiteSpace(string? value)
         {
             return string.IsNullOrWhiteSpace(
                     value)

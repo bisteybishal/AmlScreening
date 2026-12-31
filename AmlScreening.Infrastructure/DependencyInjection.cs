@@ -42,6 +42,10 @@ namespace AmlScreening.Infrastructure
             services.AddScoped<IAuthenticationRepository, AuthenticationRepository>();
             services.AddScoped<IErrorLogService,ErrorLogService>();
             services.AddScoped<IAmlRecordFileImportService, AmlRecordFileImportService>();
+            services.AddScoped<IDashboardAnalyticsRepository, DashboardAnalyticsRepository>();
+            services.AddScoped<IDashboardInsightService, DashboardInsightService>();
+            services.AddScoped<IDashboardAnalyticsService, DashboardAnalyticsService>();
+            services.AddScoped<IAmlElasticSearchService, AmlElasticSearchService>();
 
 
 

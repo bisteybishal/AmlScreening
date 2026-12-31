@@ -7,20 +7,12 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace AmlScreening.Infrastructure.Data;
 
-public sealed class AmlScreeningDbContext
-    : DbContext
+public sealed class AmlScreeningDbContext : DbContext
 {
-    private readonly ICurrentUserContext
-        _currentUser;
-
-
-    public AmlScreeningDbContext(
-        DbContextOptions<AmlScreeningDbContext> options,
-        ICurrentUserContext currentUser)
-        : base(options)
+    private readonly ICurrentUserContext _currentUser;
+    public AmlScreeningDbContext(DbContextOptions<AmlScreeningDbContext> options, ICurrentUserContext currentUser) : base(options)
     {
-        _currentUser =
-            currentUser;
+        _currentUser = currentUser;
     }
 
 
@@ -43,138 +35,177 @@ public sealed class AmlScreeningDbContext
     _currentUser.IsAuthenticated &&
     _currentUser.UserId > 0 &&
     _currentUser.IsAdmin;
-    // =========================================================
+
     // AML
-    // =========================================================
-
-    public DbSet<AmlRecord> AmlRecords =>
-        Set<AmlRecord>();
-
-    public DbSet<KycMatchSetting> KycMatchSettings =>
-    Set<KycMatchSetting>();
-
+    public DbSet<AmlRecord> AmlRecords => Set<AmlRecord>();
+    public DbSet<AmlWatchlistSource> AmlWatchlistSources => Set<AmlWatchlistSource>();
+    public DbSet<KycMatchSetting> KycMatchSettings => Set<KycMatchSetting>();
     public DbSet<CountryList> CountryLists => Set<CountryList>();
+    public DbSet<CustomerKycScreeningLog> CustomerKycScreeningLogs => Set<CustomerKycScreeningLog>();
 
-    public DbSet<CustomerKycScreeningLog> CustomerKycScreeningLogs
-    => Set<CustomerKycScreeningLog>();
-    // =========================================================
     // COMPLIANCE / WORKFLOW
-    // =========================================================
+    public DbSet<ComplianceRule> ComplianceRules => Set<ComplianceRule>();
+    public DbSet<Customer> Customers => Set<Customer>();
+    public DbSet<AmlTransaction> Transactions => Set<AmlTransaction>();
+    public DbSet<ScreeningMatch> ScreeningMatches => Set<ScreeningMatch>();
+    public DbSet<RiskAssessment> RiskAssessments => Set<RiskAssessment>();
+    public DbSet<AmlDecision> AmlDecisions => Set<AmlDecision>();
+    public DbSet<ComplianceAlert> ComplianceAlerts => Set<ComplianceAlert>();
+    public DbSet<ComplianceCase> ComplianceCases => Set<ComplianceCase>();
 
-    public DbSet<ComplianceRule> ComplianceRules =>
-        Set<ComplianceRule>();
-
-
-    public DbSet<Customer> Customers =>
-        Set<Customer>();
-
-
-    public DbSet<AmlTransaction> Transactions =>
-        Set<AmlTransaction>();
-
-
-    public DbSet<ScreeningMatch> ScreeningMatches =>
-        Set<ScreeningMatch>();
-
-
-    public DbSet<RiskAssessment> RiskAssessments =>
-        Set<RiskAssessment>();
-
-
-    public DbSet<AmlDecision> AmlDecisions =>
-        Set<AmlDecision>();
-
-
-    public DbSet<ComplianceAlert> ComplianceAlerts =>
-        Set<ComplianceAlert>();
-
-
-    public DbSet<ComplianceCase> ComplianceCases =>
-        Set<ComplianceCase>();
-
-
-    // =========================================================
     // RISK SCORING
-    // =========================================================
+    public DbSet<RiskFactor> RiskFactors => Set<RiskFactor>();
+    public DbSet<RiskFactorRule> RiskFactorRules => Set<RiskFactorRule>();
+    public DbSet<RiskBand> RiskBands => Set<RiskBand>();
+    public DbSet<RiskModel> RiskModels => Set<RiskModel>();
+    public DbSet<RiskAssessmentFactor> RiskAssessmentFactors => Set<RiskAssessmentFactor>();
 
-    public DbSet<RiskFactor> RiskFactors =>
-        Set<RiskFactor>();
-
-
-    public DbSet<RiskFactorRule> RiskFactorRules =>
-        Set<RiskFactorRule>();
-
-
-    public DbSet<RiskBand> RiskBands =>
-        Set<RiskBand>();
-
-
-    public DbSet<RiskModel> RiskModels =>
-        Set<RiskModel>();
-
-
-    public DbSet<RiskAssessmentFactor>
-        RiskAssessmentFactors =>
-            Set<RiskAssessmentFactor>();
-
-
-    // =========================================================
     // AUDIT
-    // =========================================================
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
-    public DbSet<AuditLog> AuditLogs =>
-        Set<AuditLog>();
-
-
-    // =========================================================
     // MODEL
-    // =========================================================
-
-    protected override void OnModelCreating(
-        ModelBuilder modelBuilder)
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        base.OnModelCreating(
-            modelBuilder);
+        base.OnModelCreating(modelBuilder);
+        ConfigureAmlWatchlistSource(modelBuilder);
 
+        ConfigureAmlRecord(modelBuilder);
 
-        ConfigureAmlRecord(
-            modelBuilder);
+        ConfigureCountryList(modelBuilder);
 
-        ConfigureCountryList(
-            modelBuilder);
+        ConfigureCustomerKyc(modelBuilder);
 
-        ConfigureCustomerKyc(
-         modelBuilder);
+        ConfigureKycMatchSettings(modelBuilder);
 
-        ConfigureKycMatchSettings(
-            modelBuilder);
+        ConfigureComplianceRule(modelBuilder);
 
+        ConfigureWorkflow(modelBuilder);
 
-        ConfigureComplianceRule(
-            modelBuilder);
+        ConfigureRiskScoring(modelBuilder);
 
-
-        ConfigureWorkflow(
-            modelBuilder);
-
-
-        ConfigureRiskScoring(
-            modelBuilder);
-
-
-        ConfigureAuditLog(
-            modelBuilder);
+        ConfigureAuditLog(modelBuilder);
     }
 
 
-    // =========================================================
+    // AML WATCHLIST SOURCES
+
+    private static void ConfigureAmlWatchlistSource(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<AmlWatchlistSource>(entity =>
+        {
+            entity.ToTable("AmlWatchlistSources","dbo");
+
+
+            // Primary key
+
+            entity.HasKey(x => x.SourceId).HasName("PK_AmlWatchlistSources");
+
+            entity.Property(x => x.SourceId).ValueGeneratedOnAdd();
+
+            // Source information
+
+            entity.Property(x => x.SourceCode)
+                .HasMaxLength(50)
+                .IsUnicode(false)
+                .IsRequired();
+
+
+            entity.Property(x => x.SourceName)
+                .HasMaxLength(150)
+                .IsRequired();
+
+
+            entity.Property(x => x.Description)
+                .HasMaxLength(500);
+
+
+            // Ownership
+
+            entity.Property(x => x.SourceOwner)
+                .HasMaxLength(10)
+                .IsUnicode(false)
+                .IsRequired();
+
+
+            entity.Property(x => x.IsGlobal)
+                .IsRequired();
+
+
+            // Import configuration
+
+            entity.Property(x => x.ImportMode)
+                .HasMaxLength(15)
+                .IsUnicode(false)
+                .IsRequired();
+
+
+            // Status
+
+            entity.Property(x => x.IsActive)
+                .IsRequired()
+                .HasDefaultValue(true);
+
+
+            entity.Property(x => x.DisplayOrder)
+                .IsRequired()
+                .HasDefaultValue(100);
+
+
+            // Audit
+
+            entity.Property(x => x.CreatedDate)
+                .HasColumnType("datetime2(3)")
+                .HasDefaultValueSql("SYSUTCDATETIME()");
+
+
+            entity.Property(x => x.CreatedBy)
+                .HasMaxLength(100)
+                .IsRequired();
+
+
+            entity.Property(x => x.UpdatedDate)
+                .HasColumnType("datetime2(3)");
+
+
+            entity.Property(x => x.UpdatedBy)
+                .HasMaxLength(100);
+
+
+            // Concurrency
+
+            entity.Property(x => x.RowVersion)
+                .IsRowVersion()
+                .IsConcurrencyToken();
+
+
+            // Unique source identification
+
+            entity.HasAlternateKey(x => x.SourceCode)
+                .HasName(
+                    "UQ_AmlWatchlistSources_SourceCode");
+
+
+            // Composite ownership key
+
+            entity.HasAlternateKey(x => new
+            {
+                x.SourceId,
+                x.IsGlobal
+            })
+            .HasName(
+                "UQ_AmlWatchlistSources_SourceId_IsGlobal");
+        });
+    }
+
     // AML RECORD
-    // =========================================================
     private void ConfigureAmlRecord(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<AmlRecord>(entity =>
         {
-            entity.ToTable("AmlRecords", "dbo");
+            entity.ToTable("AmlRecords", "dbo", table =>
+            {
+                table.UseSqlOutputClause(false);
+            });
 
             entity.HasKey(x => x.Id);
 
@@ -221,6 +252,19 @@ public sealed class AmlScreeningDbContext
             entity.Property(x => x.IsGlobal)
                 .IsRequired()
                 .HasDefaultValue(false);
+
+            //watchlist source
+            entity.Property(x => x.SourceId).IsRequired(false);
+            //composite source ownership relationship
+            entity.HasOne(x => x.WatchlistSource).WithMany(x => x.AmlRecords).HasForeignKey(x => new
+            {
+                x.SourceId,
+                x.IsGlobal
+            }).HasPrincipalKey(x => new
+            {
+                x.SourceId,
+                x.IsGlobal
+            }).OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_AmlRecords_Source_Ownership");
 
 
             entity.Property(x => x.Aliases)
@@ -295,7 +339,7 @@ public sealed class AmlScreeningDbContext
                 "PartnerFilter",
                 x => CurrentPartnerId > 0 &&
                      (
-                      CurrentUserIsAdmin ||
+
                          x.IsGlobal ||
                          x.PartnerId == CurrentPartnerId
                      ));
@@ -561,6 +605,10 @@ public sealed class AmlScreeningDbContext
                 entity.Property(
                         x => x.ApprovedBy)
                     .HasMaxLength(100);
+                entity.Property(x => x.CheckerRemarks).HasMaxLength(1000).IsRequired(false);
+                entity.Property(x => x.ReviewedByUserId).IsRequired(false);
+                entity.Property(x => x.ReviewedBy).HasMaxLength(256).IsRequired(false);
+                entity.Property(x => x.ReviewedDate).HasColumnType("datetime2(3)").IsRequired(false);
 
 
                 /*
@@ -715,7 +763,7 @@ public sealed class AmlScreeningDbContext
             {
                 entity.ToTable(
                     "Transactions",
-                    "dbo");               
+                    "dbo");
 
 
                 entity.HasKey(

@@ -17,31 +17,19 @@ public sealed class AmlRecordFileImportService : IAmlRecordFileImportService
     private readonly AmlScreeningDbContext _db;
 
 
-    public AmlRecordFileImportService(
-        IAmlRecordRepository repository,
-        AmlScreeningDbContext db)
+    public AmlRecordFileImportService(IAmlRecordRepository repository, AmlScreeningDbContext db)
     {
         _repository = repository;
         _db = db;
     }
 
 
-    // =====================================================
     // MAIN IMPORT
-    // =====================================================
 
-    public async Task<AmlRecordFileImportResult> ImportAsync(
-        Stream stream,
-        string fileName,
-        CancellationToken cancellationToken = default)
+    public async Task<AmlRecordFileImportResult> ImportAsync(Stream stream, string fileName, CancellationToken cancellationToken = default)
     {
-        var extension =
-            Path.GetExtension(fileName)
-                .ToLowerInvariant();
-
-
+        var extension = Path.GetExtension(fileName).ToLowerInvariant();
         List<ImportRow> rows;
-
         if (extension == ".csv")
         {
             rows = ReadCsv(stream);
@@ -52,13 +40,11 @@ public sealed class AmlRecordFileImportService : IAmlRecordFileImportService
         }
         else
         {
-            throw new InvalidOperationException(
-                "Only CSV and XLSX files are supported.");
+            throw new InvalidOperationException("Only CSV and XLSX files are supported.");
         }
 
 
-        var result =
-            new AmlRecordFileImportResult
+        var result = new AmlRecordFileImportResult
             {
                 TotalRows = rows.Count
             };
@@ -66,24 +52,17 @@ public sealed class AmlRecordFileImportService : IAmlRecordFileImportService
 
         if (rows.Count == 0)
         {
-            result.Errors.Add(
-                "The file contains no AML records.");
-
+            result.Errors.Add("The file contains no AML records.");
             return result;
         }
 
 
         if (rows.Count > MaxRows)
         {
-            result.Errors.Add(
-                $"Maximum {MaxRows} records are allowed.");
-
+            result.Errors.Add($"Maximum {MaxRows} records are allowed.");
             return result;
         }
-
-
-        var records =
-            new List<AmlRecord>();
+        var records = new List<AmlRecord>();
 
 
         // Validate all rows first
@@ -91,15 +70,13 @@ public sealed class AmlRecordFileImportService : IAmlRecordFileImportService
         {
             try
             {
-                var record =
-                    BuildRecord(row);
+                var record = BuildRecord(row);
 
                 records.Add(record);
             }
             catch (Exception ex)
             {
-                result.Errors.Add(
-                    $"Row {row.RowNumber}: {ex.Message}");
+                result.Errors.Add($"Row {row.RowNumber}: {ex.Message}");
             }
         }
 
@@ -111,9 +88,7 @@ public sealed class AmlRecordFileImportService : IAmlRecordFileImportService
         }
 
 
-        await using var transaction =
-            await _db.Database.BeginTransactionAsync(
-                cancellationToken);
+        await using var transaction =await _db.Database.BeginTransactionAsync(cancellationToken);
 
 
         try

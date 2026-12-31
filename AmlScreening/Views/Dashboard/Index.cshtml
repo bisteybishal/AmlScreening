@@ -1,112 +1,1332 @@
-@using AmlScreening.Application.Security
+@using AmlScreening.Application.Models.Dashboard
 
 @model AmlScreening.Portal.ViewModels.DashboardViewModel
+
 @{
     ViewData["Title"] = "Dashboard";
+
+    var transaction = Model.Transactions;
+
+    var kyc = Model.CustomerKyc;
+
+    var canTransactions =
+        Model.CanViewTransactions &&
+        transaction is not null;
+
+    var canKyc =
+        Model.CanViewCustomerKyc &&
+        kyc is not null;
+
+    var canReview =
+        Model.CanReviewCustomerKyc;
+
+    var hasActivity =
+        (canTransactions && Model.TransactionCount > 0)
+        ||
+        (canKyc && Model.TotalKycScreenings > 0);
+
+    var hasScreeningPermission =
+        User.HasClaim(
+            AppPermissions.ClaimType,
+            AppPermissions.Transactions.View)
+        ||
+        User.HasClaim(
+            AppPermissions.ClaimType,
+            AppPermissions.CustomerKyc.View)
+        ||
+        User.HasClaim(
+            AppPermissions.ClaimType,
+            AppPermissions.CustomerKyc.Review);
+
+    var periods = new[]
+    {
+        DashboardPeriods.Today,
+        DashboardPeriods.Yesterday,
+        DashboardPeriods.Last7Days,
+        DashboardPeriods.Last30Days,
+        DashboardPeriods.ThisMonth,
+        DashboardPeriods.PreviousMonth,
+        DashboardPeriods.Custom
+    };
+
+    var briefingTitle = "Your screening overview";
+
+    var briefingDescription = Model.SmartSummary;
+
+    if (canReview && Model.PendingKycReview > 0)
+    {
+        briefingTitle =
+            $"{Model.PendingKycReview:N0} KYC screenings are waiting for your review.";
+
+        briefingDescription =
+            "These outstanding reviews include applications received before the selected reporting period.";
+    }
+    else if (canTransactions && Model.OfacMatchCount > 0)
+    {
+        briefingTitle =
+            $"{Model.OfacMatchCount:N0} potential OFAC matches detected.";
+
+        briefingDescription =
+            "Check the available screening details before reaching a conclusion.";
+    }
+    else if (canTransactions && Model.ReviewCount > 0)
+    {
+        briefingTitle =
+            $"{Model.ReviewCount:N0} transactions require review.";
+
+        briefingDescription =
+            "Review the screening outcomes for the selected period.";
+    }
+    else if (!hasActivity)
+    {
+        briefingTitle =
+            "No new screening activity";
+
+        briefingDescription =
+            "No screening activity was recorded in your permitted scope during this period.";
+    }
+    else if (canReview)
+    {
+        briefingTitle =
+            "Your KYC review queue is clear.";
+
+        briefingDescription =
+            "You have no outstanding KYC reviews assigned by the current workflow.";
+    }
 }
 
-<section class="dashboard-heading">
-    <div>
-        <h1>Welcome Back, @Model.FullName! <span>👋</span></h1>
-    </div>
-    <div class="date-chip"><i class="bi bi-calendar3"></i><span id="currentDate"></span></div>
-</section>
 
-@if (Model.CanViewTransactions || Model.CanViewAlerts || Model.CanViewCases)
-{
-    <section class="metric-grid" aria-label="AML decision workflow summary">
-        @if (Model.CanViewTransactions)
-        {
-            <article class="metric-card teal"><div class="metric-top"><span class="metric-icon"><i class="bi bi-arrow-left-right"></i></span><div><span class="metric-label">Transactions</span><strong>@Model.TransactionCount</strong></div></div></article>
-            <article class="metric-card amber"><div class="metric-top"><span class="metric-icon"><i class="bi bi-hourglass-split"></i></span><div><span class="metric-label">Under Review</span><strong>@Model.ReviewCount</strong></div></div></article>
-            <article class="metric-card red"><div class="metric-top"><span class="metric-icon"><i class="bi bi-slash-octagon"></i></span><div><span class="metric-label">Blocked</span><strong>@Model.BlockCount</strong></div></div></article>
-        }
-        @if (Model.CanViewAlerts)
-        {
-            <article class="metric-card amber"><div class="metric-top"><span class="metric-icon"><i class="bi bi-exclamation-triangle"></i></span><div><span class="metric-label">Open Alerts</span><strong>@Model.OpenAlertCount</strong></div></div></article>
-        }
-        @if (Model.CanViewCases)
-        {
-            <article class="metric-card teal"><div class="metric-top"><span class="metric-icon"><i class="bi bi-folder2-open"></i></span><div><span class="metric-label">Open Cases</span><strong>@Model.OpenCaseCount</strong></div></div></article>
-        }
-    </section>
+@section Styles {
+
+    <link rel="stylesheet"
+          href="~/css/dashboard-analytics.css"
+          asp-append-version="true" />
+
 }
 
-@if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
-{
-    <div class="alert alert-danger" role="alert">
-        <i class="bi bi-exclamation-triangle me-2"></i>@Model.ErrorMessage
-    </div>
-}
 
-@if (Model.CanViewAmlRecords)
-{
-<section class="metric-grid" aria-label="AML record summary">
-    <article class="metric-card teal">
-        <div class="metric-top"><span class="metric-icon"><i class="bi bi-file-earmark-text-fill"></i></span><div><span class="metric-label">Total Records</span><strong>@Model.Summary.TotalRecords.ToString("N0")</strong></div></div>
-    </article>
-    <article class="metric-card green">
-        <div class="metric-top"><span class="metric-icon"><i class="bi bi-shield-fill-check"></i></span><div><span class="metric-label">Active Records</span><strong>@Model.Summary.ActiveRecords.ToString("N0")</strong></div></div>
-    </article>
-    <article class="metric-card amber">
-        <div class="metric-top"><span class="metric-icon"><i class="bi bi-person-fill"></i></span><div><span class="metric-label">Individuals</span><strong>@Model.Summary.IndividualRecords.ToString("N0")</strong></div></div>
-    </article>
-    <article class="metric-card red">
-        <div class="metric-top"><span class="metric-icon"><i class="bi bi-buildings-fill"></i></span><div><span class="metric-label">Entities</span><strong>@Model.Summary.EntityRecords.ToString("N0")</strong></div></div>
-    </article>
-    <article class="metric-card teal">
-        <div class="metric-top"><span class="metric-icon"><i class="bi bi-globe2"></i></span><div><span class="metric-label">Countries Covered</span><strong>@Model.Summary.CountriesCovered.ToString("N0")</strong></div></div>
-    </article>
-</section>
+<div class="sd-dashboard"
+     id="sdDashboard">
 
-<section class="dashboard-grid dashboard-grid-single">
-    <article class="panel activity-panel">
-        <div class="panel-header">
-            <h2>Recent AML Records</h2>
-            @if (User.HasClaim(AppPermissions.ClaimType, AppPermissions.Aml.View))
-            {
-                <a class="outline-button text-decoration-none" asp-controller="AmlRecords" asp-action="Index">View All</a>
-            }
+
+    <!-- ================================================= -->
+    <!-- HEADER                                            -->
+    <!-- ================================================= -->
+
+    <header class="sd-header">
+
+        <div>
+
+            <h1>
+                Welcome back, @Model.FullName
+            </h1>
+
+            <p>
+
+                @if (Model.HasAnalyticsAccess)
+                {
+                    <span>
+                        @Model.PeriodName · @Model.DisplayPeriod
+                    </span>
+
+                    <span>
+                        · Updated @Model.LastUpdatedText NPT
+                    </span>
+                }
+                else
+                {
+                    <span>
+                        Your AML screening workspace
+                    </span>
+                }
+
+            </p>
+
         </div>
-        <div class="table-responsive">
-            <table class="activity-table">
-                <thead>
-                    <tr><th>Reference No</th><th>Name</th><th>Type</th><th>Country</th><th>Source</th><th>Created On</th></tr>
-                </thead>
-                <tbody>
-                    @if (Model.RecentRecords.Count == 0)
+
+
+        @if (hasScreeningPermission)
+        {
+            <form asp-controller="Dashboard"
+                  asp-action="Index"
+                  method="get"
+                  id="sdFilterForm"
+                  class="sd-filter">
+
+                <select name="period"
+                        id="sdPeriod"
+                        aria-label="Reporting period">
+
+                    @foreach (var period in periods)
                     {
-                        <tr><td colspan="6" class="text-center text-muted py-4">No AML records are available.</td></tr>
+                        <option value="@period"
+                                selected="@(Model.SelectedPeriod == period)">
+
+                            @DashboardPeriods.DisplayName(period)
+
+                        </option>
                     }
-                    else
+
+                </select>
+
+
+                <div class="sd-custom-dates"
+                     id="sdCustomDates">
+
+                    <input type="date"
+                           id="sdFromDate"
+                           name="fromDate"
+                           aria-label="From date"
+                           min="1900-01-01"
+                           max="@Model.Today.ToString("yyyy-MM-dd")"
+                           value="@(Model.Filter.FromDate == default
+                               ? ""
+                               : Model.Filter.FromDate.ToString("yyyy-MM-dd"))" />
+
+                    <span>to</span>
+
+                    <input type="date"
+                           id="sdToDate"
+                           name="toDate"
+                           aria-label="To date"
+                           min="1900-01-01"
+                           max="@Model.Today.ToString("yyyy-MM-dd")"
+                           value="@(Model.Filter.ToDate == default
+                               ? ""
+                               : Model.Filter.ToDate.ToString("yyyy-MM-dd"))" />
+
+                </div>
+
+
+                <button type="submit"
+                        class="sd-btn sd-btn-primary"
+                        id="sdApply">
+
+                    Apply
+
+                </button>
+
+
+                <button type="button"
+                        class="sd-btn"
+                        id="sdRefresh">
+
+                    <span aria-hidden="true">↻</span>
+
+                    Refresh
+
+                </button>
+
+            </form>
+        }
+
+    </header>
+
+
+    <!-- ================================================= -->
+    <!-- VALIDATION AND ERROR MESSAGES                     -->
+    <!-- ================================================= -->
+    @foreach (var message in new[]
+        {
+        Model.FilterError,
+        Model.AnalyticsError,
+        Model.ErrorMessage
+    })
+    {
+        @if (!string.IsNullOrWhiteSpace(message))
+        {
+            <div class="alert alert-warning mb-0"
+                 role="alert">
+
+                @message
+
+            </div>
+        }
+    }
+
+
+    <!-- ================================================= -->
+    <!-- SMART DAILY BRIEFING                              -->
+    <!-- ================================================= -->
+    @if (Model.HasAnalyticsAccess)
+    {
+        <section class="sd-briefing">
+
+            <div class="sd-briefing-content">
+
+                <div class="sd-briefing-icon"
+                     aria-hidden="true">
+
+                    ✦
+
+                </div>
+
+                <div>
+
+                    <h2>@briefingTitle</h2>
+
+                    <p>@briefingDescription</p>
+
+                </div>
+
+            </div>
+
+
+            <div class="sd-briefing-actions">
+
+                @if (canReview && Model.PendingKycReview > 0)
+                {
+                    <a asp-controller="CustomerKycReview"
+                       asp-action="Index"
+                       class="sd-btn sd-btn-primary">
+
+                        Review Now →
+
+                    </a>
+                }
+                else if (canTransactions &&
+                         (Model.ReviewCount > 0 ||
+                          Model.OfacMatchCount > 0))
+                {
+                    <a asp-controller="Transactions"
+                       asp-action="Index"
+                       class="sd-btn sd-btn-primary">
+
+                        View Transactions →
+
+                    </a>
+                }
+
+
+                <button type="button"
+                        class="sd-btn"
+                        data-sd-open="summary">
+
+                    Explain Results
+
+                </button>
+
+            </div>
+
+        </section>
+    }
+
+
+    <!-- ================================================= -->
+    <!-- PRIMARY KPI CARDS                                 -->
+    <!-- ================================================= -->
+    @if (Model.HasAnalyticsAccess)
+    {
+        <section class="sd-cards"
+                 aria-label="Screening overview">
+
+            @if (canTransactions)
+            {
+                <article class="sd-card">
+
+                    <div class="sd-card-header">
+
+                        <span>Total Transactions</span>
+
+                        <span class="sd-icon sd-teal">
+
+                            <i class="bi bi-arrow-left-right"></i>
+
+                        </span>
+
+                    </div>
+
+                    <strong class="sd-value">
+
+                        @Model.TransactionCount.ToString("N0")
+
+                    </strong>
+
+                    <div class="sd-card-footer">
+
+                        @if (Model.TransactionGrowth.HasValue)
+                        {
+                            var growth =
+                                Model.TransactionGrowth.Value;
+
+                            <span class="sd-growth">
+
+                                @(growth > 0
+                                    ? "↑"
+                                    : growth < 0
+                                        ? "↓"
+                                        : "—")
+
+                                @Math.Abs(growth).ToString("N2")%
+
+                            </span>
+
+                            <span> vs previous period</span>
+                        }
+                        else
+                        {
+                            <span>No previous comparison</span>
+                        }
+
+                    </div>
+
+                </article>
+            }
+
+
+            @if (canKyc)
+            {
+                <article class="sd-card">
+
+                    <div class="sd-card-header">
+
+                        <span>KYC Screenings</span>
+
+                        <span class="sd-icon sd-blue">
+
+                            <i class="bi bi-person-vcard"></i>
+
+                        </span>
+
+                    </div>
+
+                    <strong class="sd-value">
+
+                        @Model.TotalKycScreenings.ToString("N0")
+
+                    </strong>
+
+                    <div class="sd-card-footer">
+
+                        @if (Model.KycGrowth.HasValue)
+                        {
+                            var growth = Model.KycGrowth.Value;
+
+                            <span class="sd-growth">
+
+                                @(growth > 0
+                                    ? "↑"
+                                    : growth < 0
+                                        ? "↓"
+                                        : "—")
+
+                                @Math.Abs(growth).ToString("N2")%
+
+                            </span>
+
+                            <span> vs previous period</span>
+                        }
+                        else
+                        {
+                            <span>Screening attempts</span>
+                        }
+
+                    </div>
+
+                </article>
+            }
+
+
+            @if (canTransactions)
+            {
+                <article class="sd-card">
+
+                    <div class="sd-card-header">
+
+                        <span>Review Required</span>
+
+                        <span class="sd-icon sd-orange">
+
+                            <i class="bi bi-hourglass-split"></i>
+
+                        </span>
+
+                    </div>
+
+                    <strong class="sd-value">
+
+                        @Model.ReviewCount.ToString("N0")
+
+                    </strong>
+
+                    <div class="sd-card-footer">
+
+                        @(Model.ReviewRate.HasValue
+                            ? $"{Model.ReviewRate.Value:N2}% of transactions"
+                            : "No transaction activity")
+
+                    </div>
+
+                </article>
+            }
+
+
+            @if (canReview)
+            {
+                <article class="sd-card">
+
+                    <div class="sd-card-header">
+
+                        <span>My KYC Reviews</span>
+
+                        <span class="sd-icon sd-purple">
+
+                            <i class="bi bi-person-check"></i>
+
+                        </span>
+
+                    </div>
+
+                    <strong class="sd-value">
+
+                        @Model.PendingKycReview.ToString("N0")
+
+                    </strong>
+
+                    <div class="sd-card-footer">
+
+                        <a asp-controller="CustomerKycReview"
+                           asp-action="Index"
+                           class="sd-link">
+
+                            Review queue →
+
+                        </a>
+
+                        <span> · All dates</span>
+
+                    </div>
+
+                </article>
+            }
+
+        </section>
+    }
+
+
+    <!-- ================================================= -->
+    <!-- EMPTY STATE                                       -->
+    <!-- ================================================= -->
+    @if (Model.HasAnalyticsAccess && !hasActivity)
+    {
+        <section class="sd-empty">
+
+            <div class="sd-empty-icon">
+
+                <i class="bi bi-bar-chart"></i>
+
+            </div>
+
+            <h2>
+                No screening activity in this period
+            </h2>
+
+            <p>
+                Select a wider reporting period to check
+                your previous screening activity.
+            </p>
+
+            <div class="sd-empty-actions">
+
+                <a asp-action="Index"
+                   asp-route-period="LAST_7_DAYS"
+                   class="sd-btn">
+
+                    Last 7 Days
+
+                </a>
+
+
+                <a asp-action="Index"
+                   asp-route-period="LAST_30_DAYS"
+                   class="sd-btn sd-btn-primary">
+
+                    Last 30 Days
+
+                </a>
+
+            </div>
+
+        </section>
+    }
+
+
+    <!-- ================================================= -->
+    <!-- INTERACTIVE CHARTS                                -->
+    <!-- ================================================= -->
+    @if (Model.HasAnalyticsAccess && hasActivity)
+    {
+        <section class="sd-chart-layout @(!canTransactions ? "sd-single" : "")">
+
+            <article class="sd-panel">
+
+                <div class="sd-panel-heading">
+
+                    <div>
+
+                        <h2>Screening Activity</h2>
+
+                        <p>
+                            Daily activity during the selected period
+                        </p>
+
+                    </div>
+
+
+                    <select id="sdChartMetric"
+                            class="sd-chart-select"
+                            aria-label="Choose chart information">
+
+                        @if (canTransactions && canKyc)
+                        {
+                            <option value="all">
+                                All Activity
+                            </option>
+                        }
+
+                        @if (canTransactions)
+                        {
+                            <option value="transactions">
+                                Transactions
+                            </option>
+
+                            <option value="review">
+                                Review Required
+                            </option>
+
+                            <option value="ttr">
+                                TTR Matches
+                            </option>
+
+                            <option value="ofac">
+                                OFAC Matches
+                            </option>
+                        }
+
+                        @if (canKyc)
+                        {
+                            <option value="kyc">
+                                KYC Screenings
+                            </option>
+
+                            <option value="pending">
+                                KYC Pending Review
+                            </option>
+                        }
+
+                    </select>
+
+                </div>
+
+
+                <div class="sd-chart-legend"
+                     id="sdChartLegend">
+                </div>
+
+
+                <div class="sd-chart"
+                     id="sdActivityChart">
+                </div>
+
+
+                <div class="sd-chart-caption"
+                     id="sdChartCaption"
+                     aria-live="polite">
+
+                    Select a chart point to view daily figures.
+
+                </div>
+
+
+                <details class="sd-detail-table">
+
+                    <summary>View daily figures</summary>
+
+                    @if (canTransactions)
                     {
-                        @foreach (var record in Model.RecentRecords)
+                        <div class="sd-table-wrap">
+
+                            <table class="sd-table">
+
+                                <caption>
+                                    Transaction screening
+                                </caption>
+
+                                <thead>
+                                    <tr>
+                                        <th>Date</th>
+                                        <th>Total</th>
+                                        <th>Review</th>
+                                        <th>TTR</th>
+                                        <th>OFAC</th>
+                                    </tr>
+                                </thead>
+
+                                <tbody>
+
+                                    @foreach (var row in Model.TransactionTrends)
+                                    {
+                                        <tr>
+                                            <td>@row.FullDateLabel</td>
+                                            <td>@row.TotalTransactions.ToString("N0")</td>
+                                            <td>@row.ReviewRequired.ToString("N0")</td>
+                                            <td>@row.TtrMatched.ToString("N0")</td>
+                                            <td>@row.OfacMatched.ToString("N0")</td>
+                                        </tr>
+                                    }
+
+                                </tbody>
+
+                            </table>
+
+                        </div>
+                    }
+
+
+                    @if (canKyc)
+                    {
+                        <div class="sd-table-wrap">
+
+                            <table class="sd-table">
+
+                                <caption>
+                                    Customer KYC screening
+                                </caption>
+
+                                <thead>
+                                    <tr>
+                                        <th>Date</th>
+                                        <th>Total</th>
+                                        <th>No Match</th>
+                                        <th>Completed</th>
+                                        <th>Pending</th>
+                                    </tr>
+                                </thead>
+
+                                <tbody>
+
+                                    @foreach (var row in Model.CustomerKycTrends)
+                                    {
+                                        <tr>
+                                            <td>@row.FullDateLabel</td>
+                                            <td>@row.TotalKycScreenings.ToString("N0")</td>
+                                            <td>@row.NoMatch.ToString("N0")</td>
+                                            <td>@row.Completed.ToString("N0")</td>
+                                            <td>@row.PendingReview.ToString("N0")</td>
+                                        </tr>
+                                    }
+
+                                </tbody>
+
+                            </table>
+
+                        </div>
+                    }
+
+                </details>
+
+            </article>
+
+
+            @if (canTransactions)
+            {
+                <article class="sd-panel">
+
+                    <div class="sd-panel-heading">
+
+                        <div>
+
+                            <h2>Screening Results</h2>
+
+                            <p>
+                                Transaction screening outcomes
+                            </p>
+
+                        </div>
+
+                    </div>
+
+
+                    <div class="sd-donut"
+                         id="sdDonut"
+                         aria-hidden="true">
+
+                        <div class="sd-donut-center">
+
+                            <strong id="sdDonutValue">
+
+                                @Model.TransactionCount.ToString("N0")
+
+                            </strong>
+
+                            <span id="sdDonutLabel">
+                                Transactions
+                            </span>
+
+                        </div>
+
+                    </div>
+
+
+                    <div class="sd-donut-legend"
+                         id="sdDonutLegend">
+                    </div>
+
+                    <p class="sd-note">
+
+                        Preliminary completion means the
+                        initial screening stage has finished.
+
+                    </p>
+
+                </article>
+            }
+
+        </section>
+    }
+
+
+    <!-- ================================================= -->
+    <!-- SCREENING BREAKDOWN                               -->
+    <!-- ================================================= -->
+    @if (hasActivity)
+    {
+        <section class="sd-two-column">
+
+            @if (canTransactions && transaction is not null)
+            {
+                <article class="sd-panel">
+
+                    <div class="sd-panel-heading">
+
+                        <div>
+
+                            <h2>Screening Matches</h2>
+
+                            <p>
+                                Threshold and potential sanctions matches
+                            </p>
+
+                        </div>
+
+                        <a asp-controller="Transactions"
+                           asp-action="Index"
+                           class="sd-link">
+
+                            View →
+
+                        </a>
+
+                    </div>
+
+
+                    <div class="sd-row">
+
+                        <span class="sd-row-label">
+                            TTR Matches
+                        </span>
+
+                        <strong class="sd-row-value">
+                            @transaction.TtrMatched.ToString("N0")
+                        </strong>
+
+                    </div>
+
+
+                    <div class="sd-row">
+
+                        <span class="sd-row-label">
+                            Potential OFAC Matches
+                        </span>
+
+                        <strong class="sd-row-value">
+                            @transaction.OfacMatched.ToString("N0")
+                        </strong>
+
+                    </div>
+
+
+                    <div class="sd-row">
+
+                        <span class="sd-row-label">
+                            Matched Both Conditions
+                        </span>
+
+                        <strong class="sd-row-value">
+                            @transaction.BothMatched.ToString("N0")
+                        </strong>
+
+                    </div>
+
+
+                    <div class="sd-row">
+
+                        <span class="sd-row-label">
+                            Unique Matched Transactions
+                        </span>
+
+                        <strong class="sd-row-value">
+                            @transaction.TotalMatchedTransactions.ToString("N0")
+                        </strong>
+
+                    </div>
+
+
+                    <p class="sd-note">
+
+                        Transactions matching both conditions
+                        are counted once in the unique total.
+
+                    </p>
+
+                </article>
+            }
+
+
+            @if (canKyc && kyc is not null)
+            {
+                <article class="sd-panel">
+
+                    <div class="sd-panel-heading">
+
+                        <div>
+
+                            <h2>Customer KYC</h2>
+
+                            <p>
+                                Screening attempts in your permitted scope
+                            </p>
+
+                        </div>
+
+                        @if (canReview)
+                        {
+                            <a asp-controller="CustomerKycReview"
+                               asp-action="Index"
+                               class="sd-link">
+
+                                Review →
+
+                            </a>
+                        }
+
+                    </div>
+
+
+                    <div class="sd-row">
+
+                        <span class="sd-row-label">
+                            No Match
+                        </span>
+
+                        <strong class="sd-row-value">
+                            @kyc.NoMatch.ToString("N0")
+                        </strong>
+
+                    </div>
+
+
+                    <div class="sd-row">
+
+                        <span class="sd-row-label">
+                            Completed
+                        </span>
+
+                        <strong class="sd-row-value">
+                            @kyc.Completed.ToString("N0")
+                        </strong>
+
+                    </div>
+
+
+                    <div class="sd-row">
+
+                        <span class="sd-row-label">
+                            Pending Review
+                        </span>
+
+                        <strong class="sd-row-value">
+                            @kyc.PendingReview.ToString("N0")
+                        </strong>
+
+                    </div>
+
+
+                    <div class="sd-row">
+
+                        <span class="sd-row-label">
+                            Processing
+                        </span>
+
+                        <strong class="sd-row-value">
+                            @kyc.Processing.ToString("N0")
+                        </strong>
+
+                    </div>
+
+
+                    @if (kyc.OtherStatus > 0)
+                    {
+                        <div class="sd-row">
+
+                            <span class="sd-row-label">
+                                Other Outcomes
+                            </span>
+
+                            <strong class="sd-row-value">
+                                @kyc.OtherStatus.ToString("N0")
+                            </strong>
+
+                        </div>
+                    }
+
+                    <p class="sd-note">
+                        One customer can have multiple screening attempts.
+                    </p>
+
+                </article>
+            }
+
+        </section>
+    }
+
+
+    <!-- ================================================= -->
+    <!-- ADDITIONAL SMART INSIGHTS                         -->
+    <!-- ================================================= -->
+    @if (Model.HasInsights && hasActivity)
+    {
+        <details class="sd-panel">
+
+            <summary style="cursor:pointer; font-weight:600;">
+
+                Additional Insights (@Model.Insights.Count)
+
+            </summary>
+
+            @foreach (var insight in Model.Insights)
+            {
+                <div class="sd-row">
+
+                    <div>
+
+                        <strong>
+
+                            <i class="bi @insight.Icon me-1"></i>
+
+                            @insight.Title
+
+                        </strong>
+
+                        <p class="sd-note">
+                            @insight.Description
+                        </p>
+
+                    </div>
+
+                    @if (insight.HasAction)
+                    {
+                        <a asp-controller="@insight.ControllerName"
+                           asp-action="@insight.ActionName"
+                           class="sd-link">
+
+                            @insight.ActionText →
+
+                        </a>
+                    }
+
+                </div>
+            }
+
+        </details>
+    }
+
+
+    <!-- ================================================= -->
+    <!-- AML REFERENCE RECORDS                             -->
+    <!-- ================================================= -->
+    @if (Model.CanViewAmlRecords)
+    {
+        <section class="sd-panel">
+
+            <div class="sd-panel-heading">
+
+                <div>
+
+                    <h2>AML Reference Records</h2>
+
+                    <p>
+                        Latest reference records available to you
+                    </p>
+
+                </div>
+
+                <a asp-controller="AmlRecords"
+                   asp-action="Index"
+                   class="sd-link">
+
+                    View All →
+
+                </a>
+
+            </div>
+
+
+            <div class="sd-aml-summary">
+
+                <span>
+                    Total
+                    <strong>
+                        @Model.Summary.TotalRecords.ToString("N0")
+                    </strong>
+                </span>
+
+                <span>
+                    Active
+                    <strong>
+                        @Model.Summary.ActiveRecords.ToString("N0")
+                    </strong>
+                </span>
+
+                <span>
+                    Individuals
+                    <strong>
+                        @Model.Summary.IndividualRecords.ToString("N0")
+                    </strong>
+                </span>
+
+                <span>
+                    Entities
+                    <strong>
+                        @Model.Summary.EntityRecords.ToString("N0")
+                    </strong>
+                </span>
+
+                <span>
+                    Countries
+                    <strong>
+                        @Model.Summary.CountriesCovered.ToString("N0")
+                    </strong>
+                </span>
+
+            </div>
+
+
+            <div class="sd-table-wrap">
+
+                <table class="sd-table">
+
+                    <thead>
+
+                        <tr>
+                            <th>Reference No.</th>
+                            <th>Name</th>
+                            <th>Type</th>
+                            <th>Country</th>
+                            <th>Source</th>
+                            <th>Created On</th>
+                        </tr>
+
+                    </thead>
+
+
+                    <tbody>
+
+                        @if (Model.RecentRecords.Count == 0)
                         {
                             <tr>
-                                <td>@record.ReferenceNo</td>
-                                <td>@record.FullName</td>
-                                <td>@record.RecordType</td>
-                                <td>@(record.Country ?? "Not provided")</td>
-                                <td>@record.SourceName</td>
-                                <td>@record.CreatedDate.ToString("dd MMM yyyy, hh:mm tt")</td>
+                                <td colspan="6"
+                                    class="text-center py-4">
+
+                                    No AML records are available.
+
+                                </td>
                             </tr>
                         }
-                    }
-                </tbody>
-            </table>
-        </div>
-        <p class="table-caption">Showing @Model.RecentRecords.Count recent record@(Model.RecentRecords.Count == 1 ? "" : "s")</p>
-    </article>
-</section>
+                        else
+                        {
+                            @foreach (var record in Model.RecentRecords)
+                            {
+                                <tr>
+
+                                    <td>@record.ReferenceNo</td>
+
+                                    <td>@record.FullName</td>
+
+                                    <td>@record.RecordType</td>
+
+                                    <td>@(record.Country ?? "Unavailable")</td>
+
+                                    <td>@record.SourceName</td>
+
+                                    <td>
+                                        @record.CreatedDate.ToString(
+                                            "dd MMM yyyy, hh:mm tt")
+                                    </td>
+
+                                </tr>
+                            }
+                        }
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </section>
+    }
+
+
+    <!-- ================================================= -->
+    <!-- NO DASHBOARD ACCESS                               -->
+    <!-- ================================================= -->
+    @if (!Model.HasAnalyticsAccess &&
+             !Model.CanViewAmlRecords &&
+             string.IsNullOrWhiteSpace(Model.ErrorMessage) &&
+             string.IsNullOrWhiteSpace(Model.FilterError) &&
+             string.IsNullOrWhiteSpace(Model.AnalyticsError))
+    {
+        <section class="sd-empty">
+
+            <h2>Welcome to AML Screening</h2>
+
+            <p>
+                Select an available module from the menu
+                to begin your work.
+            </p>
+
+        </section>
+    }
+
+</div>
+
+
+<!-- ===================================================== -->
+<!-- FLOATING ASSISTANT                                    -->
+<!-- ===================================================== -->
+
+<partial name="_SmartAssistant" model="Model" />
+
+
+<!-- ===================================================== -->
+<!-- AUTHORIZED ANALYTICS DATA                             -->
+<!-- ===================================================== -->
+@if (Model.HasAnalyticsAccess)
+{
+    <script type="application/json" id="sdData">
+        @Json.Serialize(new
+        {
+            period = Model.SelectedPeriod,
+
+            displayPeriod = Model.DisplayPeriod,
+
+            fromDate = Model.Filter.FromDate.ToString("yyyy-MM-dd"),
+
+            toDate = Model.Filter.ToDate.ToString("yyyy-MM-dd"),
+
+            today = Model.Today.ToString("yyyy-MM-dd"),
+
+            transactions =
+                canTransactions && transaction is not null
+                ? new
+                {
+                    total = transaction.TotalTransactions,
+
+                    complete = transaction.PreliminaryComplete,
+
+                    review = transaction.ReviewRequired,
+
+                    other = transaction.OtherScreeningStatus,
+
+                    ttr = transaction.TtrMatched,
+
+                    ofac = transaction.OfacMatched,
+
+                    both = transaction.BothMatched,
+
+                    uniqueMatches = transaction.TotalMatchedTransactions,
+
+                    reviewRate = transaction.ReviewRate,
+
+                    previous = transaction.PreviousTransactions,
+
+                    previousReviewRate = transaction.PreviousReviewRate,
+
+                    growth = transaction.TransactionGrowth
+                }
+                : null,
+
+            transactionTrend =
+                canTransactions
+                ? Model.TransactionTrends.Select(x => new
+                {
+                    date = x.ReportDate.ToString("yyyy-MM-dd"),
+                    label = x.DateLabel,
+                    fullLabel = x.FullDateLabel,
+                    total = x.TotalTransactions,
+                    review = x.ReviewRequired,
+                    ttr = x.TtrMatched,
+                    ofac = x.OfacMatched
+                })
+                : null,
+
+            kyc =
+                canKyc && kyc is not null
+                ? new
+                {
+                    total = kyc.TotalKycScreenings,
+                    noMatch = kyc.NoMatch,
+                    completed = kyc.Completed,
+                    pending = kyc.PendingReview,
+                    processing = kyc.Processing,
+                    other = kyc.OtherStatus,
+                    previous = kyc.PreviousKycScreenings,
+                    growth = kyc.KycGrowth
+                }
+                : null,
+
+            kycTrend =
+                canKyc
+                ? Model.CustomerKycTrends.Select(x => new
+                {
+                    date = x.ReportDate.ToString("yyyy-MM-dd"),
+                    label = x.DateLabel,
+                    fullLabel = x.FullDateLabel,
+                    total = x.TotalKycScreenings,
+                    pending = x.PendingReview
+                })
+                : null,
+
+            pendingWork =
+                canReview
+                ? new
+                {
+                    kyc = Model.PendingKycReview
+                }
+                : null,
+
+            links = new
+            {
+                transactions = canTransactions
+                    ? Url.Action("Index", "Transactions")
+                    : null,
+
+                kycReview = canReview
+                    ? Url.Action("Index", "CustomerKycReview")
+                    : null,
+
+                dashboard = Url.Action("Index", "Dashboard")
+            }
+        })
+    </script>
 }
 
+
 @section Scripts {
-    <script>
-        document.getElementById("currentDate").textContent = new Intl.DateTimeFormat("en-GB", {
-            day: "2-digit",
-            month: "short",
-            year: "numeric",
-            weekday: "long"
-        }).format(new Date());
+
+    <script src="~/js/dashboard-analytics.js"
+            asp-append-version="true">
     </script>
+
 }

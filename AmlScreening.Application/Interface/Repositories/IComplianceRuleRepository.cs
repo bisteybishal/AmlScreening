@@ -30,4 +30,7 @@ public interface IComplianceRuleRepository
         int id,
         long currentUserId,
         string deletedBy, byte[] rowVersion);
+
+    Task<IReadOnlyList<ComplianceRule>> GetRuleHistoryAsync(string ruleCode);
+    Task<bool> CheckerDecisionAsync(int id, string decisionType, string remarks, long checkerUserId, string checkerUsername, byte[] rowversion);
 }

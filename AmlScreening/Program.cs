@@ -1,11 +1,17 @@
 using AmlScreening.Application;
+using AmlScreening.Application.Services;
 using AmlScreening.Infrastructure;
+using AmlScreening.Infrastructure.Configuration;
+using AmlScreening.Infrastructure.Services;
 using AmlScreening.Portal.Api;
 using AmlScreening.Portal.Extension;
 using AmlScreening.Portal.Helper;
 using AmlScreening.Portal.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.Extensions.Options;
+using System.Net.Security;
+using System.Security.Cryptography.X509Certificates;
 using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -26,6 +32,108 @@ builder.Services.AddCustomDataProtection(builder.Configuration, builder.Environm
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+// =====================================================
+// AML RECORDS ELASTICSEARCH
+// =====================================================
+
+builder.Services
+    .Configure<AmlElasticSearchOptions>(
+        builder.Configuration.GetSection(
+            AmlElasticSearchOptions.SectionName));
+
+
+builder.Services
+    .AddHttpClient(
+        "AmlElasticReader",
+
+        (serviceProvider, client) =>
+        {
+            var options =
+                serviceProvider
+                    .GetRequiredService<
+                        IOptions<AmlElasticSearchOptions>>()
+                    .Value;
+
+
+            if (!Uri.TryCreate(
+                    options.Url,
+                    UriKind.Absolute,
+                    out var uri) ||
+
+                uri.Scheme != Uri.UriSchemeHttps ||
+
+                !string.IsNullOrEmpty(uri.UserInfo) ||
+
+                options.IndexName != "aml-records")
+            {
+                throw new InvalidOperationException(
+                    "Invalid AML search configuration.");
+            }
+
+
+            client.BaseAddress = uri;
+
+
+            client.Timeout =
+                TimeSpan.FromMilliseconds(
+                    Math.Clamp(
+                        options.TimeoutMilliseconds,
+                        250,
+                        5000));
+        })
+
+
+    .ConfigurePrimaryHttpMessageHandler(
+        serviceProvider =>
+        {
+            var options =
+                serviceProvider
+                    .GetRequiredService<
+                        IOptions<AmlElasticSearchOptions>>()
+                    .Value;
+
+
+            var certificate =
+                X509CertificateLoader.LoadCertificateFromFile(
+                    options.CertificatePath);
+
+
+            var chainPolicy =
+                new X509ChainPolicy
+                {
+                    TrustMode =
+                        X509ChainTrustMode.CustomRootTrust,
+
+                    RevocationMode =
+                        builder.Environment.IsDevelopment()
+
+                            ? X509RevocationMode.NoCheck
+
+                            : X509RevocationMode.Online
+                };
+
+
+            chainPolicy.CustomTrustStore.Add(
+                certificate);
+
+
+            return new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+
+                PooledConnectionLifetime =
+                    TimeSpan.FromMinutes(5),
+
+                SslOptions =
+                    new SslClientAuthenticationOptions
+                    {
+                        CertificateChainPolicy =
+                            chainPolicy
+                    }
+            };
+        });
+
+
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<CustomerKycService>();
 builder.Services.AddScoped<CustomerKycReviewService>();

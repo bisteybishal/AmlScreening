@@ -21,8 +21,11 @@ namespace AmlScreening.Domain.Entities
         public string? Nationality { get; set; }
 
         public string ReferenceNo { get; set; } = string.Empty;
+        // watchlist source relationship
+        public int? SourceId { get; set; }
 
         public string SourceName { get; set; } = string.Empty;
+        public AmlWatchlistSource? WatchlistSource { get; set; }
 
         public string? Remarks { get; set; }
         public byte[]? Photo { get; set; }

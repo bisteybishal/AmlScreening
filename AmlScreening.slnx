@@ -2,5 +2,6 @@
   <Project Path="AmlScreening.Application/AmlScreening.Application.csproj" />
   <Project Path="AmlScreening.Domain/AmlScreening.Domain.csproj" />
   <Project Path="AmlScreening.Infrastructure/AmlScreening.Infrastructure.csproj" />
+  <Project Path="AmlScreening.SearchWorker/AmlScreening.SearchWorker.csproj" Id="a05e64c9-4b2d-40bb-abc8-9a2c2b34a560" />
   <Project Path="AmlScreening/AmlScreening.Portal.csproj" />
 </Solution>

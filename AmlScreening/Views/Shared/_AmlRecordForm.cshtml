@@ -115,16 +115,17 @@
     </div>
 
 
-    <div class="field ">
-        <label asp-for="SourceName"></label>
-        <select asp-for="SourceName">
-            <option value="">Select a source</option>
+    <div class="field">
+        <label asp-for="SourceName">Watchlist Source</label>
+        <select asp-for="SourceName" aria-describedby="sourceHelp">
+            <option value="">Select watchlist source</option>
             @foreach (var item in Model.Sources)
             {
                 <option value="@item">@item</option>
             }
         </select>
-        <span asp-validation-for="SourceName"></span>
+        <small id="sourceHelp" class="source_help"> <i class="bi bi-shield-lock"></i> Visible only to authorized users in your organization.</small>
+        <span asp-validation-for="SourceName" class="="text-danger"></span>
     </div>
 
     <div class="field full">

@@ -1,33 +1,115 @@
 ﻿@model AmlScreening.Portal.ViewModels.ScreeningSearchResultsViewModel
 
+@* =====================================================
+   1. VALIDATION ERROR
+   ===================================================== *@
+
 @if (!ViewData.ModelState.IsValid)
 {
-    <div class="alert alert-danger" role="alert">
-        Search could not be completed. This is not a clear result.
+    <div class="alert alert-danger"
+         role="alert">
+
+        <strong>
+            Search could not be completed.
+        </strong>
+
+        <p class="mb-1">
+            Please check the entered name and try again.
+            This is not a clearance result.
+        </p>
+
         <div asp-validation-summary="All"></div>
+
     </div>
+
     return;
 }
+
+@* =====================================================
+   2. EMPTY SEARCH
+   ===================================================== *@
 
 @if (string.IsNullOrWhiteSpace(Model.SearchName))
 {
     return;
 }
 
+@* =====================================================
+   3. ELASTICSEARCH FALLBACK WARNING
+   ===================================================== *@
+
+@if (!string.IsNullOrWhiteSpace(Model.Warning))
+{
+    <div class="alert alert-warning
+        d-flex align-items-start gap-2 mb-3"
+         role="alert"
+         data-screening-limited="true">
+
+        <i class="bi bi-exclamation-triangle-fill"
+           aria-hidden="true"></i>
+
+        <div>
+
+            <strong>
+                Additional verification required
+            </strong>
+
+            <div class="small mt-1">
+                @Model.Warning
+            </div>
+
+        </div>
+
+    </div>
+}
+
+@* =====================================================
+   4. SHORT NAME SEARCH
+   ===================================================== *@
+
+@if (Model.IsShortSearch)
+{
+    <div class="small text-muted mb-3">
+
+        <i class="bi bi-info-circle me-1"
+           aria-hidden="true"></i>
+
+        Name suggestions only.
+        Type at least 3 characters for fuzzy screening.
+
+    </div>
+}
+
+@* =====================================================
+   5. NO MATCHING RECORDS
+   ===================================================== *@
+
 @if (Model.Results.Count == 0)
 {
     <section class="screening-no-match">
+
         <div class="screening-no-match-icon"
              aria-hidden="true">
+
             <i class="bi bi-search"></i>
+
         </div>
 
         <div class="screening-no-match-content">
-            <h3>No matching records found</h3>
+
+            <h3>
+                @(Model.IsShortSearch
+                    ? "No name suggestions found"
+                    : "No matching records found")
+            </h3>
 
             <ul class="screening-name-tags"
                 aria-label="Name with no matches">
-                <li>@Model.SearchName</li>
+
+                <li>
+                    @Model.SearchName
+                </li>
+
             </ul>
 
             <p>
@@ -38,52 +120,66 @@
             <p class="screening-result-note">
                 This is not a clearance decision.
             </p>
+
         </div>
+
     </section>
 }
 else
 {
-    @* <div class="live-results-heading">
-        @if (Model.HasResults)
-        {
-            <p>
-                Showing the first 50 matches.
-                Type more characters to narrow the results.
-            </p>
-        }
-        else
-        {
-            <p>
-                @Model.Results.Count matching records
-                for “@Model.SearchName”
-            </p>
-        }
-    </div> *@
+    @* =================================================
+       6. RECORD LIMIT
+       ================================================= *@
 
     @if (Model.HasMore)
     {
-        <p>Showing the first 50 matches. Type more characters to narrow the results.</p>
+        <p>
+            Showing the first 50 matches.
+            Type more characters to narrow the results.
+        </p>
     }
+
+    @* =================================================
+       7. ORIGINAL SCREENING RECORD LIST
+       ================================================= *@
+
     <div class="screening-card-list">
+
         @foreach (var record in Model.Results)
         {
             var category = record.SourceName switch
             {
-                "UN Sanctions" or "EU Sanctions" => "Sanctions",
-                "PEP" or "PEP Local" or "PEP International" => "PEP",
+                "UN Sanctions"
+                    or "EU Sanctions"
+                    => "Sanctions",
+
+                "PEP"
+                    or "PEP Local"
+                    or "PEP International"
+                    or "Nepal PEP"
+                    => "PEP",
+
                 _ => "AML"
             };
 
             <details class="screening-card">
+
+                @* =====================================
+                   RECORD SUMMARY
+                   ===================================== *@
+
                 <summary>
-                   @* <span class="screening-record-icon">
-                        <i class="bi bi-person"
-                           aria-hidden="true"></i>
-                    </span>*@
+
+                    @* PROFILE PHOTO *@
+
                     <span class="screening-record-icon">
+
                         @if (record.HasPhoto)
                         {
-                            <img src="@Url.Action("GetPhoto", "Screening", new { id = record.Id })"
+                            <img src="@Url.Action(
+                                      "GetPhoto",
+                                      "Screening",
+                                      new { id = record.Id })"
                                  alt="@record.FullName"
                                  class="screening-record-photo" />
                         }
@@ -92,85 +188,176 @@ else
                             <i class="bi bi-person"
                                aria-hidden="true"></i>
                         }
+
                     </span>
 
+                    @* RECORD NAME AND CATEGORY *@
+
                     <span class="screening-record-heading">
+
                         <span class="screening-record-title">
-                            <strong>@record.FullName</strong>
+
+                            <strong>
+                                @record.FullName
+                            </strong>
 
                             <span class="screening-category">
                                 @category
                             </span>
 
-                            <small>@record.RecordType</small>
+                            <small>
+                                @record.RecordType
+                            </small>
+
                         </span>
+
+                        @* WATCHLIST SOURCE *@
 
                         <span class="screening-record-source">
                             @record.SourceName
                         </span>
+
                     </span>
+
+                    @* EXPAND AND COLLAPSE ICON *@
 
                     <i class="bi bi-chevron-down screening-chevron"
                        aria-hidden="true"></i>
+
                 </summary>
 
+                @* =====================================
+                   ORIGINAL RECORD PROFILE
+                   ===================================== *@
+
                 <dl class="screening-detail-list">
+
+                    @* DESCRIPTION *@
+
                     <div>
-                        <dt>Description</dt>
+
+                        <dt>
+                            Description
+                        </dt>
+
                         <dd>
                             @(string.IsNullOrWhiteSpace(record.Remarks)
                                 ? "Not available"
                                 : record.Remarks)
                         </dd>
+
                     </div>
 
-                    <div>
-                        <dt>Full name</dt>
-                        <dd>@record.FullName</dd>
-                    </div>
+                    @* FULL NAME *@
 
                     <div>
-                        <dt>Record type</dt>
-                        <dd>@record.RecordType</dd>
-                    </div>
 
-                    <div>
-                        <dt>Date of birth</dt>
+                        <dt>
+                            Full name
+                        </dt>
+
                         <dd>
-                            @(record.DateOfBirth?.ToString("dd MMM yyyy")
+                            @record.FullName
+                        </dd>
+
+                    </div>
+
+                    @* RECORD TYPE *@
+
+                    <div>
+
+                        <dt>
+                            Record type
+                        </dt>
+
+                        <dd>
+                            @record.RecordType
+                        </dd>
+
+                    </div>
+
+                    @* DATE OF BIRTH *@
+
+                    <div>
+
+                        <dt>
+                            Date of birth
+                        </dt>
+
+                        <dd>
+                            @(record.DateOfBirth?.ToString(
+                                "dd MMM yyyy")
                                 ?? "Not available")
                         </dd>
+
                     </div>
 
+                    @* NATIONALITY *@
+
                     <div>
-                        <dt>Nationality</dt>
+
+                        <dt>
+                            Nationality
+                        </dt>
+
                         <dd>
-                            @(string.IsNullOrWhiteSpace(record.Nationality)
+                            @(string.IsNullOrWhiteSpace(
+                                record.Nationality)
                                 ? "Not available"
                                 : record.Nationality)
                         </dd>
+
                     </div>
 
+                    @* COUNTRY *@
+
                     <div>
-                        <dt>Country</dt>
+
+                        <dt>
+                            Country
+                        </dt>
+
                         <dd>
-                            @(string.IsNullOrWhiteSpace(record.Country)
+                            @(string.IsNullOrWhiteSpace(
+                                record.Country)
                                 ? "Not available"
                                 : record.Country)
                         </dd>
+
                     </div>
 
-                    <div>
-                        <dt>Source</dt>
-                        <dd>@record.SourceName</dd>
-                    </div>
+                    @* WATCHLIST SOURCE *@
 
                     <div>
-                        <dt>Reference number</dt>
-                        <dd>@record.ReferenceNo</dd>
+
+                        <dt>
+                            Source
+                        </dt>
+
+                        <dd>
+                            @record.SourceName
+                        </dd>
+
                     </div>
+
+                    @* REFERENCE NUMBER *@
+
+                    <div>
+
+                        <dt>
+                            Reference number
+                        </dt>
+
+                        <dd>
+                            @record.ReferenceNo
+                        </dd>
+
+                    </div>
+
                 </dl>
+
             </details>
         }
+
     </div>
 }

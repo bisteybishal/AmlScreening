@@ -47,8 +47,7 @@ namespace AmlScreening.Portal.Controllers
             try
             {
                 var records = await _repository.FindMatchNameAsync(searchName, cancellationToken);
-                model.Results = records.Take(50).ToList();
-                model.HasMore = records.Count > 50;
+                model.SetMatches(records);
                 return PartialView("_SearchResults", model);
             }
             catch (OperationCanceledException)
@@ -136,13 +135,12 @@ namespace AmlScreening.Portal.Controllers
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     var records = await _repository.FindMatchNameAsync(searchname, cancellationToken);
-                    result.Add(new ScreeningSearchResultsViewModel
+                    var item = new ScreeningSearchResultsViewModel
                     {
-                        SearchName = searchname,
-                        Results = records.Take(50).ToList(),
-                        HasMore = records.Count > 50
-                    });
-
+                        SearchName = searchname
+                    };
+                    item.SetMatches(records);
+                    result.Add(item);
                 }
                 return PartialView("_MultipleSearchResults", result);
             }

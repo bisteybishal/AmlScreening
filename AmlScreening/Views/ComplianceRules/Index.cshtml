@@ -1,41 +1,497 @@
 @model IReadOnlyList<AmlScreening.Portal.ViewModels.ComplianceRuleViewModel>
 
 @using AmlScreening.Application.Security
+@using AmlScreening.Domain.Constants
+@using AmlScreening.Portal.ViewModels
 
 @{
     ViewData["Title"] = "Compliance Rules";
 
-    var canManage =
-        User.HasClaim(
-            AppPermissions.ClaimType,
-            AppPermissions.Compliance.Manage);
+    var canManage = User.HasClaim(
+        AppPermissions.ClaimType,
+        AppPermissions.Compliance.Manage);
 
-    var canApprove =
-        User.HasClaim(
-            AppPermissions.ClaimType,
-            AppPermissions.Compliance.Approve);
+    var canApprove = User.HasClaim(
+        AppPermissions.ClaimType,
+        AppPermissions.Compliance.Approve);
+
+
+    var rules = Model
+        ?? Array.Empty<ComplianceRuleViewModel>();
+
+
+    // =====================================================
+    // SUMMARY COUNTS
+    // =====================================================
+
+    var totalRules = rules.Count;
+
+    var approvedRules = rules.Count(x =>
+        string.Equals(
+            x.ApprovalStatus,
+            "APPROVED",
+            StringComparison.OrdinalIgnoreCase));
+
+    var pendingRules = rules.Count(x =>
+        string.Equals(
+            x.ApprovalStatus,
+            "PENDING",
+            StringComparison.OrdinalIgnoreCase));
+
+    var awaitingMyReview = rules.Count(x =>
+        x.CanApprove && canApprove);
+
+
+    // =====================================================
+    // USER FRIENDLY RULE DESCRIPTION
+    // =====================================================
+
+    string GetRuleDescription(
+        ComplianceRuleViewModel rule)
+    {
+        var amount =
+            rule.ThresholdAmount?.ToString("N2");
+
+        var currency =
+            rule.Currency?.ToUpperInvariant();
+
+        var ruleCode =
+            rule.RuleCode?.Trim().ToUpperInvariant();
+
+        var ruleType =
+            ComplianceRuleTypes.Normalize(rule.RuleType);
+
+
+        if (ruleType == ComplianceRuleTypes.AmountThreshold)
+        {
+            if (!rule.ThresholdAmount.HasValue ||
+                string.IsNullOrWhiteSpace(currency))
+            {
+                return "Amount threshold configuration is incomplete.";
+            }
+
+            switch (ruleCode)
+            {
+                case "TTR_SENDER_DAY":
+
+                    return
+                        $"Checks whether two or more payments sent " +
+                        $"in one day total {currency} {amount} or more.";
+
+
+                case "TTR_RECEIVER_DAY":
+
+                    return
+                        $"Checks whether two or more payments received " +
+                        $"in one day total {currency} {amount} or more.";
+
+
+                case "TTR_SINGLE":
+
+                    return
+                        $"Checks individual transactions of " +
+                        $"{currency} {amount} or more.";
+
+
+                default:
+
+                    return
+                        $"Checks transactions of " +
+                        $"{currency} {amount} or more.";
+            }
+        }
+
+
+        if (ruleType == ComplianceRuleTypes.Velocity)
+        {
+            if (!rule.TransactionCount.HasValue ||
+                !rule.LookbackMinutes.HasValue ||
+                rule.TransactionCount <= 0 ||
+                rule.LookbackMinutes <= 0)
+            {
+                return "Transaction frequency configuration is incomplete.";
+            }
+
+            var count = rule.TransactionCount.Value;
+
+            var minutes = rule.LookbackMinutes.Value;
+
+            string timePeriod;
+
+            if (minutes % 1440 == 0)
+            {
+                var days = minutes / 1440;
+
+                timePeriod =
+                    days == 1
+                        ? "1 day"
+                        : $"{days} days";
+            }
+            else if (minutes % 60 == 0)
+            {
+                var hours = minutes / 60;
+
+                timePeriod =
+                    hours == 1
+                        ? "1 hour"
+                        : $"{hours} hours";
+            }
+            else
+            {
+                timePeriod =
+                    minutes == 1
+                        ? "1 minute"
+                        : $"{minutes} minutes";
+            }
+
+            return
+                $"Checks for {count} or more transactions " +
+                $"across the partner within {timePeriod}.";
+        }
+
+        return "View the rule for configuration details.";
+    }
 }
 
+
 @section Styles {
+
     <link rel="stylesheet"
           href="~/css/workflow.css"
           asp-append-version="true" />
+
+
+    <style>
+
+        /* ================================================
+           COMPLIANCE SUMMARY
+           ================================================ */
+
+        .compliance-summary {
+            display: grid;
+            grid-template-columns:
+                repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-bottom: 22px;
+        }
+
+        .compliance-summary-card {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+
+            padding: 20px;
+
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.035);
+        }
+
+        .compliance-summary-label {
+            font-size: 13px;
+            font-weight: 500;
+            color: #64748b;
+            margin-bottom: 7px;
+        }
+
+        .compliance-summary-value {
+            font-size: 28px;
+            font-weight: 700;
+            color: #0f2747;
+            line-height: 1.2;
+        }
+
+        .compliance-summary-icon {
+            width: 48px;
+            height: 48px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 12px;
+            font-size: 22px;
+            flex-shrink: 0;
+        }
+
+        .summary-blue {
+            background: #eff6ff;
+            color: #2563eb;
+        }
+
+        .summary-green {
+            background: #ecfdf5;
+            color: #059669;
+        }
+
+        .summary-orange {
+            background: #fff7ed;
+            color: #c2410c;
+        }
+
+        .summary-purple {
+            background: #f5f3ff;
+            color: #7c3aed;
+        }
+
+
+        /* ================================================
+           FILTERS
+           ================================================ */
+
+        .compliance-filter-bar {
+            display: flex;
+            align-items: end;
+            flex-wrap: wrap;
+            gap: 14px;
+
+            margin-bottom: 20px;
+        }
+
+        .compliance-search {
+            flex: 1;
+            min-width: 220px;
+        }
+
+        .compliance-filter {
+            min-width: 180px;
+        }
+
+        .compliance-filter-bar label {
+            font-size: 13px;
+            font-weight: 600;
+            color: #334155;
+            margin-bottom: 6px;
+        }
+
+        .compliance-filter-bar .form-control,
+        .compliance-filter-bar .form-select {
+            border-radius: 8px;
+            min-height: 40px;
+            border-color: #dce4ee;
+            font-size: 14px;
+        }
+
+        .compliance-reset {
+            min-height: 40px;
+            border: 1px solid #dce4ee;
+            border-radius: 8px;
+            background: #ffffff;
+            color: #475569;
+            padding: 8px 16px;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .compliance-reset:hover {
+            background: #f1f5f9;
+        }
+
+
+        /* ================================================
+           RULE TABLE
+           ================================================ */
+
+        .compliance-table {
+            min-width: 850px;
+        }
+
+        .compliance-table th {
+            font-size: 12px;
+            letter-spacing: 0.2px;
+            white-space: nowrap;
+        }
+
+        .compliance-table td {
+            vertical-align: middle;
+            padding: 18px 14px;
+        }
+
+        .compliance-table tbody tr:hover {
+            background: #f8fafc;
+        }
+
+        .compliance-rule-name {
+            font-size: 14px;
+            font-weight: 600;
+            color: #0f2747;
+            margin-bottom: 6px;
+        }
+
+        .compliance-rule-description {
+            max-width: 350px;
+            font-size: 13px;
+            color: #475569;
+            line-height: 1.6;
+        }
+
+        .compliance-rule-action {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+
+            padding: 4px 9px;
+            border-radius: 6px;
+
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .compliance-rule-action.review {
+            background: #fff7ed;
+            color: #9a3412;
+        }
+
+        .compliance-rule-action.allow {
+            background: #ecfdf5;
+            color: #047857;
+        }
+
+        .compliance-rule-action.block {
+            background: #fff1f2;
+            color: #be123c;
+        }
+
+        .compliance-rule-action.other {
+            background: #f1f5f9;
+            color: #475569;
+        }
+
+        .compliance-enabled {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+
+            font-size: 13px;
+            font-weight: 500;
+            white-space: nowrap;
+        }
+
+        .compliance-enabled.yes {
+            color: #047857;
+        }
+
+        .compliance-enabled.no {
+            color: #64748b;
+        }
+
+
+        /* ================================================
+           TABLE FOOTER
+           ================================================ */
+
+        .compliance-table-footer {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+
+            gap: 12px;
+
+            padding-top: 18px;
+
+            font-size: 13px;
+            color: #64748b;
+        }
+
+        .compliance-help {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+
+            padding: 14px 16px;
+
+            background: #eff6ff;
+            border: 1px solid #dbeafe;
+            border-radius: 10px;
+
+            color: #1e40af;
+            font-size: 13px;
+            line-height: 1.6;
+
+            margin-top: 18px;
+        }
+
+        .compliance-status.returned {
+            background: #ffedd5;
+            color: #9a3412;
+            border: 1px solid #fed7aa;
+        }
+
+        .compliance-status.rejected {
+            background: #ffe4e6;
+            color: #be123c;
+            border: 1px solid #fecdd3;
+        }
+        /* ================================================
+           MOBILE
+           ================================================ */
+
+        @@media (max-width: 768px) {
+
+            .compliance-summary {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 10px;
+            }
+
+            .compliance-summary-card {
+                padding: 14px;
+            }
+
+            .compliance-summary-icon {
+                display: none;
+            }
+
+            .compliance-summary-value {
+                font-size: 24px;
+            }
+
+            .compliance-filter {
+                width: 100%;
+            }
+
+            .compliance-search {
+                width: 100%;
+            }
+
+            .compliance-reset {
+                width: 100%;
+            }
+
+        }
+
+    </style>
+
 }
+
+
+<!-- ===================================================== -->
+<!-- SUCCESS AND ERROR MESSAGES                            -->
+<!-- ===================================================== -->
 
 <partial name="_WorkflowMessages" />
 
+
+<!-- ===================================================== -->
+<!-- PAGE HEADING                                          -->
+<!-- ===================================================== -->
 
 <section class="workflow-heading">
 
     <div>
 
         <h1>
+
             Compliance Rules
+
         </h1>
 
         <p>
-            Manage partner compliance rules using
-            maker-checker approval.
+
+            Manage the rules used to identify transactions
+            that require attention.
+
         </p>
 
     </div>
@@ -46,7 +502,8 @@
         <a class="workflow-primary"
            asp-action="Add">
 
-            <i class="bi bi-plus-lg"></i>
+            <i class="bi bi-plus-lg"
+               aria-hidden="true"></i>
 
             Add Rule
 
@@ -56,50 +513,306 @@
 </section>
 
 
+<!-- ===================================================== -->
+<!-- SUMMARY CARDS                                         -->
+<!-- ===================================================== -->
+
+<div class="compliance-summary">
+
+
+    <!-- TOTAL RULES -->
+
+    <div class="compliance-summary-card">
+
+        <div>
+
+            <div class="compliance-summary-label">
+
+                Total Rules
+
+            </div>
+
+            <div class="compliance-summary-value">
+
+                @totalRules
+
+            </div>
+
+        </div>
+
+        <div class="compliance-summary-icon summary-blue">
+
+            <i class="bi bi-shield-check"
+               aria-hidden="true"></i>
+
+        </div>
+
+    </div>
+
+
+    <!-- APPROVED RULES -->
+
+    <div class="compliance-summary-card">
+
+        <div>
+
+            <div class="compliance-summary-label">
+
+                Approved
+
+            </div>
+
+            <div class="compliance-summary-value">
+
+                @approvedRules
+
+            </div>
+
+        </div>
+
+        <div class="compliance-summary-icon summary-green">
+
+            <i class="bi bi-check-circle"
+               aria-hidden="true"></i>
+
+        </div>
+
+    </div>
+
+
+    <!-- PENDING RULES -->
+
+    <div class="compliance-summary-card">
+
+        <div>
+
+            <div class="compliance-summary-label">
+
+                Awaiting Approval
+
+            </div>
+
+            <div class="compliance-summary-value">
+
+                @pendingRules
+
+            </div>
+
+        </div>
+
+        <div class="compliance-summary-icon summary-orange">
+
+            <i class="bi bi-clock-history"
+               aria-hidden="true"></i>
+
+        </div>
+
+    </div>
+
+
+    <!-- MY APPROVALS -->
+    @if (canApprove)
+    {
+        <div class="compliance-summary-card">
+
+            <div>
+
+                <div class="compliance-summary-label">
+
+                    Awaiting My Review
+
+                </div>
+
+                <div class="compliance-summary-value">
+
+                    @awaitingMyReview
+
+                </div>
+
+            </div>
+
+            <div class="compliance-summary-icon summary-purple">
+
+                <i class="bi bi-clipboard-check"
+                   aria-hidden="true"></i>
+
+            </div>
+
+        </div>
+    }
+
+</div>
+
+
+<!-- ===================================================== -->
+<!-- COMPLIANCE RULE LIST                                  -->
+<!-- ===================================================== -->
+
 <section class="workflow-panel">
+
+
+    <!-- ================================================= -->
+    <!-- SEARCH AND FILTERS                                -->
+    <!-- ================================================= -->
+
+    <div class="compliance-filter-bar">
+
+
+        <!-- SEARCH -->
+
+        <div class="compliance-search">
+
+            <label for="ruleSearch">
+
+                Search Rules
+
+            </label>
+
+            <input type="search"
+                   id="ruleSearch"
+                   class="form-control"
+                   placeholder="Search by rule name or code..." />
+
+        </div>
+
+
+        <!-- STATUS FILTER -->
+
+        <div class="compliance-filter">
+
+            <label for="statusFilter">
+
+                Approval Status
+
+            </label>
+
+            <select id="statusFilter"
+                    class="form-select">
+
+                <option value="">
+
+                    All Statuses
+
+                </option>
+
+                <option value="APPROVED">
+
+                    Approved
+
+                </option>
+
+                <option value="PENDING">Awaiting Approval </option>
+                <option value="RETURNED">  Changes Requested </option>
+
+                <option value="REJECTED">Rejected </option>
+
+                @if (canApprove)
+                {
+                    <option value="MY_REVIEW">
+
+                        Awaiting My Review
+
+                    </option>
+                }
+
+            </select>
+
+        </div>
+
+
+        <!-- RULE TYPE FILTER -->
+
+        <div class="compliance-filter">
+
+            <label for="typeFilter">
+
+                Rule Type
+
+            </label>
+
+            <select id="typeFilter"
+                    class="form-select">
+
+                <option value="">
+
+                    All Rule Types
+
+                </option>
+
+                <option value="AmountThreshold">
+
+                    Transaction Amount
+
+                </option>
+
+                <option value="Velocity">
+
+                    Transaction Frequency
+
+                </option>
+
+            </select>
+
+        </div>
+
+
+        <!-- RESET FILTERS -->
+
+        <button type="button"
+                id="resetFilters"
+                class="compliance-reset">
+
+            <i class="bi bi-arrow-counterclockwise"
+               aria-hidden="true"></i>
+
+            Reset
+
+        </button>
+
+    </div>
+
+
+    <!-- ================================================= -->
+    <!-- RULE TABLE                                        -->
+    <!-- ================================================= -->
 
     <div class="table-responsive">
 
-        <table class="workflow-table">
+        <table class="workflow-table compliance-table"
+               id="complianceRulesTable">
 
             <thead>
 
                 <tr>
 
-                    <th>
-                        S.N.
+                    <th scope="col">
+
+                        Compliance Rule
+
                     </th>
 
-                    <th>
-                        Rule
+                    <th scope="col">
+
+                        What It Checks
+
                     </th>
 
-                    <th>
-                        Type
+                    <th scope="col">
+
+                        Approval Status
+
                     </th>
 
-                    <th>
-                        Version
+                    <th scope="col">
+
+                        Enabled
+
                     </th>
 
-                    <th>
-                        Score
-                    </th>
+                    <th scope="col">
 
-                    <th>
-                        Action
-                    </th>
-
-                    <th>
-                        Status
-                    </th>
-
-                    <th>
-                        Active
-                    </th>
-
-                    <th>
                         Actions
+
                     </th>
 
                 </tr>
@@ -109,230 +822,301 @@
 
             <tbody>
 
-                @if (Model == null ||
-                     Model.Count == 0)
+                @foreach (var rule in rules)
                 {
-                    <tr>
+                    var isApproved = string.Equals(rule.ApprovalStatus,"APPROVED",StringComparison.OrdinalIgnoreCase);
+                    var isPending = string.Equals( rule.ApprovalStatus,"PENDING",StringComparison.OrdinalIgnoreCase);
+                    var isReturned = string.Equals(rule.ApprovalStatus,"RETURNED",StringComparison.OrdinalIgnoreCase);
+                    var isRejected = string.Equals(rule.ApprovalStatus,"REJECTED",StringComparison.OrdinalIgnoreCase);
 
-                        <td colspan="9"
-                            class="workflow-empty">
+                    var statusClass =
+                                isApproved
+                                    ? "approved"
+                                    : isPending
+                                        ? "pending"
+                                        : isReturned
+                                            ? "returned"
+                                            : isRejected
+                                                ? "rejected"
+                                                : "other";
 
-                            No compliance rules found.
+
+                    var statusText = RuleWords.Status(rule.ApprovalStatus);
+                       
+
+                    var actionClass =
+                        rule.Action?.ToUpperInvariant() switch
+                        {
+                            "ALLOW" => "allow",
+                            "REVIEW" => "review",
+                            "BLOCK" => "block",
+                            _ => "other"
+                        };
+
+                    var actionText =
+                        rule.Action?.ToUpperInvariant() switch
+                        {
+                            "ALLOW" => "Allow",
+                            "REVIEW" => "Manual Review",
+                            "BLOCK" => "Block",
+                            _ => rule.Action
+                        };
+
+                    var description =
+                        GetRuleDescription(rule);
+
+                    var canEditRule =
+                        canManage &&
+                        (
+                            isApproved ||
+                            (isPending || isReturned)&& rule.CanEdit
+                        );
+
+                    var canReviewRule =
+                        canApprove &&
+                        isPending &&
+                        rule.CanApprove;
+
+                    var canDeleteRule =
+                        canManage &&
+                        isPending &&
+                        rule.CanDelete &&
+                        rule.RowVersion is { Length: > 0 };
+
+
+                    <tr class="compliance-rule-row"
+                        data-name="@rule.RuleName"
+                        data-code="@rule.RuleCode"
+                        data-status="@rule.ApprovalStatus"
+                        data-type="@rule.RuleType"
+                        data-review="@(canReviewRule ? "true" : "false")">
+
+
+                        <!-- RULE NAME -->
+
+                        <td>
+
+                            <div class="compliance-rule-name">
+
+                                @rule.RuleName
+
+                            </div>
+
+                            <span class="compliance-rule-action @actionClass">
+
+                                @if (actionClass == "review")
+                                {
+                                    <i class="bi bi-search"
+                                       aria-hidden="true"></i>
+                                }
+                                else if (actionClass == "block")
+                                {
+                                    <i class="bi bi-slash-circle"
+                                       aria-hidden="true"></i>
+                                }
+                                else if (actionClass == "allow")
+                                {
+                                    <i class="bi bi-check-circle"
+                                       aria-hidden="true"></i>
+                                }
+
+                                @actionText
+
+                            </span>
+
+                        </td>
+
+
+                        <!-- USER FRIENDLY DESCRIPTION -->
+
+                        <td>
+
+                            <div class="compliance-rule-description">
+
+                                @description
+
+                            </div>
+
+                        </td>
+
+
+                        <!-- APPROVAL STATUS -->
+
+                        <td>
+
+                            <span class="compliance-status @statusClass">
+
+                                @statusText
+
+                            </span>
+
+                        </td>
+
+
+                        <!-- ENABLED STATUS -->
+
+                        <td>
+
+                            @if (rule.IsActive)
+                            {
+                                <span class="compliance-enabled yes">
+
+                                    <i class="bi bi-check-circle-fill"
+                                       aria-hidden="true"></i>
+
+                                    Yes
+
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="compliance-enabled no">
+
+                                    <i class="bi bi-dash-circle"
+                                       aria-hidden="true"></i>
+
+                                    No
+
+                                </span>
+                            }
+
+                        </td>
+
+
+                        <!-- ================================= -->
+                        <!-- MAKER CHECKER ACTIONS             -->
+                        <!-- ================================= -->
+
+                        <td>
+
+                            <div class="compliance-actions">
+
+
+                                <!-- VIEW RULE -->
+
+                                <a asp-action="Details"
+                                   asp-route-id="@rule.Id"
+                                   class="rule-btn rule-btn-view"
+                                   aria-label="View @rule.RuleName">
+
+                                    <i class="bi bi-eye"
+                                       aria-hidden="true"></i>
+
+                                    View
+
+                                </a>
+
+
+                                <!-- EDIT RULE -->
+                                @if (canEditRule)
+                                {
+                                    <a asp-action="Edit"
+                                       asp-route-id="@rule.Id"
+                                       class="rule-btn rule-btn-edit">
+
+                                        <i class="bi bi-pencil-square"
+                                           aria-hidden="true"></i>
+
+                                        @(isReturned
+                                            ? "Correct & Resubmit"
+                                            : "Edit")
+
+                                    </a>
+                                }
+
+
+                                <!-- CHECKER REVIEW -->
+                                @if (canReviewRule)
+                                {
+                                    <a asp-action="Review"
+                                       asp-route-id="@rule.Id"
+                                       class="rule-btn rule-btn-review"
+                                       aria-label="Review @rule.RuleName">
+
+                                        <i class="bi bi-clipboard-check"
+                                           aria-hidden="true"></i>
+
+                                        Review
+
+                                    </a>
+                                }
+
+
+                                <!-- DELETE PENDING RULE -->
+                                @if (canDeleteRule)
+                                {
+                                    <form asp-action="Delete"
+                                          method="post"
+                                          class="m-0"
+                                          onsubmit="return confirm('Are you sure you want to delete this pending compliance rule?');">
+
+                                        @Html.AntiForgeryToken()
+
+                                        <input type="hidden"
+                                               name="id"
+                                               value="@rule.Id" />
+
+                                        <input type="hidden"
+                                               name="rowVersion"
+                                               value="@Convert.ToBase64String(rule.RowVersion)" />
+
+                                        <button type="submit"
+                                                class="rule-btn rule-btn-delete"
+                                                aria-label="Delete @rule.RuleName">
+
+                                            <i class="bi bi-trash"
+                                               aria-hidden="true"></i>
+
+                                            Delete
+
+                                        </button>
+
+                                    </form>
+                                }
+
+                            </div>
+
+
+                            @if (canEditRule && isApproved)
+                            {
+                                <small class="text-muted mt-2">
+
+                                    Changes require approval.
+
+                                </small>
+                            }
 
                         </td>
 
                     </tr>
                 }
-                else
-                {
-                    @for (var i = 0;
-                          i < Model.Count;
-                          i++)
-                    {
-                        var rule =
-                            Model[i];
-
-                        <tr>
-
-                            <td>
-                                @(i + 1)
-                            </td>
 
 
-                            <td>
+                <!-- NO RECORDS FOUND -->
 
-                                <strong>
-                                    @rule.RuleCode
-                                </strong>
+                <tr id="emptyRuleRow"
+                    class="@(totalRules > 0 ? "d-none" : "")">
 
-                                <div>
-                                    @rule.RuleName
-                                </div>
+                    <td colspan="5"
+                        class="workflow-empty">
 
-                            </td>
+                        <div class="py-3">
 
+                            <i class="bi bi-inbox fs-3"
+                               aria-hidden="true"></i>
 
-                            <td>
-                                @rule.RuleType
-                            </td>
+                            <div id="emptyRuleMessage"
+                                 class="mt-2">
 
+                                No compliance rules found.
 
-                            <td>
-                                v@rule.RuleVersion
-                            </td>
+                            </div>
 
+                        </div>
 
-                            <td>
-                                @rule.RiskScore
-                            </td>
+                    </td>
 
-
-                            <td>
-                                @rule.Action
-                            </td>
-
-
-                            <td>
-
-                                @if (string.Equals(
-                                    rule.ApprovalStatus,
-                                    "APPROVED",
-                                    StringComparison.OrdinalIgnoreCase))
-                                {
-                                    <span class="risk-status approved">
-                                        Approved
-                                    </span>
-                                }
-                                else if (string.Equals(
-                                    rule.ApprovalStatus,
-                                    "PENDING",
-                                    StringComparison.OrdinalIgnoreCase))
-                                {
-                                    <span class="risk-status pending">
-                                        Pending
-                                    </span>
-                                }
-                                else
-                                {
-                                    <span class="risk-status">
-                                        @rule.ApprovalStatus
-                                    </span>
-                                }
-
-                            </td>
-
-
-                            <td>
-
-                                @if (rule.IsActive)
-                                {
-                                    <span class="risk-status approved">
-                                        Yes
-                                    </span>
-                                }
-                                else
-                                {
-                                    <span class="risk-status pending">
-                                        No
-                                    </span>
-                                }
-
-                            </td>
-
-
-                            <td>
-
-                                <div class="workflow-actions">
-
-
-                                    @* =================================================
-                                       EDIT PENDING
-                                       Only original maker can edit.
-                                       Controller already sets CanEdit.
-                                       ================================================= *@
-
-                                    @if (rule.CanEdit)
-                                    {
-                                        <a asp-action="Edit"
-                                           asp-route-id="@rule.Id">
-
-                                            Edit Pending
-
-                                        </a>
-                                    }
-
-
-                                    @* =================================================
-                                       REVIEW / APPROVE
-                                       Only another authorized checker.
-                                       Controller sets CanApprove.
-                                       ================================================= *@
-
-                                    @if (rule.CanApprove &&
-                                         canApprove)
-                                    {
-                                        <a asp-action="Review"
-                                           asp-route-id="@rule.Id">
-
-                                            Review
-
-                                        </a>
-                                    }
-
-
-                                    @* =================================================
-                                       CREATE NEW VERSION
-                                       An approved rule can be edited by a user
-                                       having Compliance.Manage.
-                                       The current approved version remains active
-                                       until the new pending version is approved.
-                                       ================================================= *@
-
-                                    @if (
-                                        canManage
-                                        &&
-                                        string.Equals(
-                                            rule.ApprovalStatus,
-                                            "APPROVED",
-                                            StringComparison.OrdinalIgnoreCase))
-                                    {
-                                        <a asp-action="Edit"
-                                           asp-route-id="@rule.Id">
-
-                                            New Version
-
-                                        </a>
-                                    }
-
-
-                                    @* =================================================
-                                       DELETE PENDING
-                                       RowVersion MUST be posted.
-                                       ================================================= *@
-
-                                    @if (rule.CanDelete)
-                                    {
-                                        <form asp-action="Delete"
-                                              method="post"
-                                              class="d-inline">
-
-                                            @Html.AntiForgeryToken()
-
-
-                                            <input type="hidden"
-                                                   name="id"
-                                                   value="@rule.Id" />
-
-
-                                            @if (rule.RowVersion is
-                                                { Length: > 0 })
-                                            {
-                                                <input type="hidden"
-                                                       name="rowVersion"
-                                                       value="@Convert.ToBase64String(
-                                                                                                                  rule.RowVersion)" />
-                                            }
-
-
-                                            <button type="submit"
-                                                    class="btn btn-link p-0"
-                                                    onclick="return confirm(
-                                                'Are you sure you want to delete this pending compliance rule?');">
-
-                                                Delete Pending
-
-                                            </button>
-
-                                        </form>
-                                    }
-
-                                </div>
-
-                            </td>
-
-                        </tr>
-                    }
-                }
+                </tr>
 
             </tbody>
 
@@ -340,4 +1124,293 @@
 
     </div>
 
+
+    <!-- ================================================= -->
+    <!-- TABLE FOOTER                                      -->
+    <!-- ================================================= -->
+
+    <div class="compliance-table-footer">
+
+        <div aria-live="polite">
+
+            Showing
+
+            <strong id="visibleRuleCount">
+
+                @totalRules
+
+            </strong>
+
+            of
+
+            <strong>
+
+                @totalRules
+
+            </strong>
+
+            rules
+
+        </div>
+
+        <div>
+
+            Select View to see complete rule details.
+
+        </div>
+
+    </div>
+
 </section>
+
+
+<!-- ===================================================== -->
+<!-- MAKER CHECKER EXPLANATION                             -->
+<!-- ===================================================== -->
+
+<div class="compliance-help">
+
+    <i class="bi bi-info-circle-fill"
+       aria-hidden="true"></i>
+
+    <div>
+
+        <strong>
+
+            How approval works
+
+        </strong>
+
+        <div>
+
+            New rules and changes must be approved by
+            another authorized user. Existing approved rules
+            remain unchanged while proposed changes are
+            awaiting approval.
+
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- ===================================================== -->
+<!-- SEARCH AND FILTER JAVASCRIPT                          -->
+<!-- ===================================================== -->
+@section Scripts {
+
+    <script>
+
+        (function () {
+
+            "use strict";
+
+            function initializeRuleFilters() {
+
+                const searchInput =
+                    document.getElementById("ruleSearch");
+
+                const statusFilter =
+                    document.getElementById("statusFilter");
+
+                const typeFilter =
+                    document.getElementById("typeFilter");
+
+                const resetButton =
+                    document.getElementById("resetFilters");
+
+                const visibleCount =
+                    document.getElementById("visibleRuleCount");
+
+                const emptyRow =
+                    document.getElementById("emptyRuleRow");
+
+                const emptyMessage =
+                    document.getElementById("emptyRuleMessage");
+
+                const rows =
+                    document.querySelectorAll(
+                        "#complianceRulesTable .compliance-rule-row"
+                    );
+
+
+                if (!searchInput ||
+                    !statusFilter ||
+                    !typeFilter ||
+                    !resetButton ||
+                    !visibleCount ||
+                    !emptyRow ||
+                    !emptyMessage) {
+
+                    return;
+                }
+
+
+                // =========================================
+                // FILTER COMPLIANCE RULES
+                // =========================================
+
+                function filterRules() {
+
+                    const searchText =
+                        searchInput.value
+                            .trim()
+                            .toLowerCase();
+
+                    const selectedStatus =
+                        statusFilter.value;
+
+                    const selectedType =
+                        typeFilter.value;
+
+                    let count = 0;
+
+
+                    rows.forEach(function (row) {
+
+                        const ruleName =
+                            (row.dataset.name || "")
+                                .toLowerCase();
+
+                        const ruleCode =
+                            (row.dataset.code || "")
+                                .toLowerCase();
+
+                        const ruleStatus =
+                            (row.dataset.status || "")
+                                .toUpperCase();
+
+                        const ruleType =
+                            row.dataset.type || "";
+
+                        const canReview =
+                            row.dataset.review === "true";
+
+
+                        // Search by rule name or code
+
+                        const matchesSearch =
+                            !searchText ||
+                            ruleName.includes(searchText) ||
+                            ruleCode.includes(searchText);
+
+
+                        // Filter by approval status
+
+                        const matchesStatus =
+                            !selectedStatus ||
+                            (
+                                selectedStatus === "MY_REVIEW"
+                                    ? canReview
+                                    : ruleStatus === selectedStatus
+                            );
+
+
+                        // Filter by rule type
+
+                        const matchesType =
+                            !selectedType ||
+                            ruleType === selectedType;
+
+
+                        const isVisible =
+                            matchesSearch &&
+                            matchesStatus &&
+                            matchesType;
+
+
+                        row.classList.toggle(
+                            "d-none",
+                            !isVisible
+                        );
+
+
+                        if (isVisible) {
+
+                            count++;
+                        }
+
+                    });
+
+
+                    visibleCount.textContent = count;
+
+                    emptyRow.classList.toggle(
+                        "d-none",
+                        count > 0
+                    );
+
+
+                    emptyMessage.textContent =
+                        rows.length === 0
+                            ? "No compliance rules have been created."
+                            : "No rules match your search or filters.";
+                }
+
+
+                // =========================================
+                // EVENT LISTENERS
+                // =========================================
+
+                searchInput.addEventListener(
+                    "input",
+                    filterRules
+                );
+
+                statusFilter.addEventListener(
+                    "change",
+                    filterRules
+                );
+
+                typeFilter.addEventListener(
+                    "change",
+                    filterRules
+                );
+
+
+                // =========================================
+                // RESET FILTERS
+                // =========================================
+
+                resetButton.addEventListener(
+                    "click",
+                    function () {
+
+                        searchInput.value = "";
+
+                        statusFilter.value = "";
+
+                        typeFilter.value = "";
+
+                        filterRules();
+
+                        searchInput.focus();
+                    }
+                );
+
+
+                // Initial display
+
+                filterRules();
+            }
+
+
+            if (document.readyState === "loading") {
+
+                document.addEventListener(
+                    "DOMContentLoaded",
+                    initializeRuleFilters
+                );
+
+            }
+            else {
+
+                initializeRuleFilters();
+            }
+
+        })();
+
+    </script>
+
+}

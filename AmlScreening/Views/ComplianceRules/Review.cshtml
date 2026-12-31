@@ -1,228 +1,2789 @@
 ﻿@model AmlScreening.Portal.ViewModels.ComplianceRuleReviewViewModel
 
+@using AmlScreening.Domain.Constants
+@using AmlScreening.Domain.Entities.Compliance
+@using AmlScreening.Portal.ViewModels
+@using System.Globalization
+
 @{
-    ViewData["Title"] =
-        "Review Compliance Rule";
+    ViewData["Title"] = "Review Compliance Rule";
+
+
+    // =====================================================
+    // CURRENT AND PROPOSED RULE
+    // =====================================================
+
+    var current = Model.ActiveRule;
+
+    var proposed = Model.PendingRule;
+
+    var isNewRule = current == null;
+
+    var isPending = string.Equals(
+        proposed.ApprovalStatus,
+        "PENDING",
+        StringComparison.OrdinalIgnoreCase);
+
+    var hasRowVersion =
+        proposed.RowVersion is { Length: 8 };
+
+    var canApprove =
+        Model.CanApprove &&
+        isPending &&
+        hasRowVersion;
+
+    var rowVersion =
+        hasRowVersion
+            ? Convert.ToBase64String(proposed.RowVersion)
+            : string.Empty;
+
+
+    // =====================================================
+    // RULE TYPES
+    // =====================================================
+
+    var proposedType =
+        ComplianceRuleTypes.Normalize(proposed.RuleType);
+
+    var currentType =
+        ComplianceRuleTypes.Normalize(current?.RuleType);
+
+    var hasAmountRule =
+        proposedType == ComplianceRuleTypes.AmountThreshold ||
+        currentType == ComplianceRuleTypes.AmountThreshold;
+
+    var hasVelocityRule =
+        proposedType == ComplianceRuleTypes.Velocity ||
+        currentType == ComplianceRuleTypes.Velocity;
+
+    var proposedCode =
+        proposed.RuleCode?.Trim().ToUpperInvariant();
+
+    var isDailyRule =
+        proposedType == ComplianceRuleTypes.AmountThreshold &&
+        proposedCode is "TTR_SENDER_DAY" or "TTR_RECEIVER_DAY";
+
+
+    // =====================================================
+    // MAKER INFORMATION
+    // =====================================================
+
+    var makerName =
+        string.IsNullOrWhiteSpace(proposed.CreatedBy)
+            ? "Not recorded"
+            : proposed.CreatedBy;
+
+    var submittedDate =
+        RuleWords.Date(proposed.CreatedDate);
+
+
+    // =====================================================
+    // USER FRIENDLY DESCRIPTION
+    // =====================================================
+
+    var proposedDescription =
+        RuleWords.Check(
+            proposed.RuleCode,
+            proposed.RuleType,
+            proposed.ThresholdAmount,
+            proposed.Currency,
+            proposed.TransactionCount,
+            proposed.LookbackMinutes);
+
+
+    var currentDescription =
+        current == null
+            ? "No active rule is available for comparison."
+            : RuleWords.Check(
+                current.RuleCode,
+                current.RuleType,
+                current.ThresholdAmount,
+                current.Currency,
+                current.TransactionCount,
+                current.LookbackMinutes);
+
+
+    var proposedExample =
+        RuleWords.Example(
+            proposed.RuleCode,
+            proposed.RuleType,
+            proposed.ThresholdAmount,
+            proposed.Currency,
+            proposed.TransactionCount,
+            proposed.LookbackMinutes);
+
+
+    var proposedAction =
+        RuleWords.Decision(proposed.Action);
+
+
+    // =====================================================
+    // PREVIOUS CHECKER INFORMATION
+    // =====================================================
+
+    var hasPreviousRemarks =
+        !string.IsNullOrWhiteSpace(
+            proposed.CheckerRemarks);
+
+    var previousChecker =
+        string.IsNullOrWhiteSpace(proposed.ReviewedBy)
+            ? "Not recorded"
+            : proposed.ReviewedBy;
+
+    var previousReviewDate =
+        proposed.ReviewedDate.HasValue
+            ? proposed.ReviewedDate.Value.ToString(
+                "dd MMM yyyy HH:mm 'UTC'",
+                CultureInfo.InvariantCulture)
+            : "Not recorded";
+
+
+    // =====================================================
+    // FORMAT AMOUNT
+    // =====================================================
+
+    string FormatAmount(ComplianceRule rule)
+    {
+        if (ComplianceRuleTypes.Normalize(rule.RuleType) !=
+            ComplianceRuleTypes.AmountThreshold)
+        {
+            return "Not applicable";
+        }
+
+        return rule.ThresholdAmount?.ToString(
+            "N2",
+            CultureInfo.InvariantCulture)
+            ?? "Not configured";
+    }
+
+
+    // =====================================================
+    // FORMAT CURRENCY
+    // =====================================================
+
+    string FormatCurrency(ComplianceRule rule)
+    {
+        if (ComplianceRuleTypes.Normalize(rule.RuleType) !=
+            ComplianceRuleTypes.AmountThreshold)
+        {
+            return "Not applicable";
+        }
+
+        return string.IsNullOrWhiteSpace(rule.Currency)
+            ? "Not configured"
+            : rule.Currency.Trim().ToUpperInvariant();
+    }
+
+
+    // =====================================================
+    // FORMAT TRANSACTION COUNT
+    // =====================================================
+
+    string FormatCount(ComplianceRule rule)
+    {
+        if (ComplianceRuleTypes.Normalize(rule.RuleType) !=
+            ComplianceRuleTypes.Velocity)
+        {
+            return "Not applicable";
+        }
+
+        return rule.TransactionCount?.ToString()
+            ?? "Not configured";
+    }
+
+
+    // =====================================================
+    // FORMAT MONITORING PERIOD
+    // =====================================================
+
+    string FormatPeriod(ComplianceRule rule)
+    {
+        if (ComplianceRuleTypes.Normalize(rule.RuleType) !=
+            ComplianceRuleTypes.Velocity)
+        {
+            return "Not applicable";
+        }
+
+        return RuleWords.Period(rule.LookbackMinutes);
+    }
+
+
+    // =====================================================
+    // FORMAT DATE
+    // =====================================================
+
+    string FormatDate(DateTime? date)
+    {
+        if (!date.HasValue || date.Value == default)
+        {
+            return "Not recorded";
+        }
+
+        return date.Value.ToString(
+            "dd MMM yyyy HH:mm:ss",
+            CultureInfo.InvariantCulture);
+    }
+
+
+    // =====================================================
+    // COMPARISON COLLECTION
+    // =====================================================
+
+    var comparisons = new List<(
+        string Label,
+        string CurrentValue,
+        string ProposedValue,
+        bool Changed
+    )>();
+
+
+    void AddComparison(
+        string label,
+        Func<ComplianceRule, string> getValue)
+    {
+        var oldValue =
+            current == null
+                ? "—"
+                : getValue(current);
+
+        var newValue =
+            getValue(proposed);
+
+        var changed =
+            current != null &&
+            !string.Equals(
+                oldValue,
+                newValue,
+                StringComparison.Ordinal);
+
+        comparisons.Add((
+            label,
+            oldValue,
+            newValue,
+            changed
+        ));
+    }
+
+
+    // =====================================================
+    // BASIC COMPARISON
+    // =====================================================
+
+    AddComparison(
+        "Rule Name",
+        rule => rule.RuleName);
+
+    AddComparison(
+        "Rule Type",
+        rule => RuleWords.TypeName(
+            rule.RuleCode,
+            rule.RuleType));
+
+
+    // =====================================================
+    // AMOUNT CONFIGURATION
+    // =====================================================
+
+    if (hasAmountRule)
+    {
+        AddComparison(
+            "Amount Limit",
+            FormatAmount);
+
+        AddComparison(
+            "Currency",
+            FormatCurrency);
+    }
+
+
+    // =====================================================
+    // VELOCITY CONFIGURATION
+    // =====================================================
+
+    if (hasVelocityRule)
+    {
+        AddComparison(
+            "Transaction Count",
+            FormatCount);
+
+        AddComparison(
+            "Monitoring Period",
+            FormatPeriod);
+    }
+
+
+    // =====================================================
+    // RISK CONFIGURATION
+    // =====================================================
+
+    AddComparison(
+        "Recommended Action",
+        rule => RuleWords.ActionName(rule.Action));
+
+    AddComparison(
+        "Risk Score",
+        rule => $"{rule.RiskScore} / 100");
+
+    AddComparison(
+        "Priority",
+        rule => rule.Priority.ToString());
+
+
+    // =====================================================
+    // EFFECTIVE PERIOD
+    // =====================================================
+
+    AddComparison(
+        "Effective From",
+        rule => FormatDate(rule.EffectiveFrom));
+
+    AddComparison(
+        "Effective Until",
+        rule => rule.EffectiveTo.HasValue
+            ? FormatDate(rule.EffectiveTo)
+            : "No expiry date");
+
+
+    // =====================================================
+    // CHANGE COUNTS
+    // =====================================================
+
+    var changedCount =
+        comparisons.Count(x => x.Changed);
+
+    var unchangedCount =
+        comparisons.Count(x => !x.Changed);
+
+
+    // =====================================================
+    // AUTOMATIC CHANGE SUMMARY
+    // =====================================================
+
+    var changeSummary = new List<string>();
+
+    if (current != null)
+    {
+        // Rule name
+
+        if (!string.Equals(
+                current.RuleName,
+                proposed.RuleName,
+                StringComparison.Ordinal))
+        {
+            changeSummary.Add(
+                $"The rule name will change from " +
+                $"“{current.RuleName}” to “{proposed.RuleName}”.");
+        }
+
+
+        // Rule type
+
+        if (currentType != proposedType)
+        {
+            changeSummary.Add(
+                $"The monitoring method will change from " +
+                $"{RuleWords.TypeName(current.RuleCode, current.RuleType)} " +
+                $"to {RuleWords.TypeName(proposed.RuleCode, proposed.RuleType)}.");
+        }
+
+
+        // Amount threshold
+
+        if (currentType == ComplianceRuleTypes.AmountThreshold &&
+            proposedType == ComplianceRuleTypes.AmountThreshold)
+        {
+            var sameCurrency =
+                string.Equals(
+                    current.Currency?.Trim(),
+                    proposed.Currency?.Trim(),
+                    StringComparison.OrdinalIgnoreCase);
+
+
+            if (!sameCurrency)
+            {
+                changeSummary.Add(
+                    $"The currency will change from " +
+                    $"{current.Currency} to {proposed.Currency}. " +
+                    "Verify the threshold in the new currency.");
+            }
+
+
+            if (current.ThresholdAmount.HasValue &&
+                proposed.ThresholdAmount.HasValue &&
+                current.ThresholdAmount != proposed.ThresholdAmount)
+            {
+                var oldAmount =
+                    RuleWords.Amount(
+                        current.ThresholdAmount,
+                        current.Currency);
+
+                var newAmount =
+                    RuleWords.Amount(
+                        proposed.ThresholdAmount,
+                        proposed.Currency);
+
+
+                if (!sameCurrency)
+                {
+                    changeSummary.Add(
+                        $"The configured limit will change from " +
+                        $"{oldAmount} to {newAmount}.");
+                }
+                else if (proposed.ThresholdAmount.Value <
+                         current.ThresholdAmount.Value)
+                {
+                    changeSummary.Add(
+                        $"The amount limit will decrease from " +
+                        $"{oldAmount} to {newAmount}. " +
+                        "More payments may meet this condition.");
+                }
+                else
+                {
+                    changeSummary.Add(
+                        $"The amount limit will increase from " +
+                        $"{oldAmount} to {newAmount}. " +
+                        "Fewer payments may meet this condition.");
+                }
+            }
+        }
+
+
+        // Transaction frequency
+
+        if (currentType == ComplianceRuleTypes.Velocity &&
+            proposedType == ComplianceRuleTypes.Velocity)
+        {
+            if (current.TransactionCount !=
+                proposed.TransactionCount)
+            {
+                changeSummary.Add(
+                    $"The transaction count will change from " +
+                    $"{FormatCount(current)} to {FormatCount(proposed)}.");
+            }
+
+            if (current.LookbackMinutes !=
+                proposed.LookbackMinutes)
+            {
+                changeSummary.Add(
+                    $"The monitoring period will change from " +
+                    $"{FormatPeriod(current)} to {FormatPeriod(proposed)}.");
+            }
+        }
+
+
+        // Risk score
+
+        if (current.RiskScore != proposed.RiskScore)
+        {
+            changeSummary.Add(
+                $"The risk score will change from " +
+                $"{current.RiskScore} to {proposed.RiskScore}.");
+        }
+
+
+        // Action
+
+        if (!string.Equals(
+                current.Action,
+                proposed.Action,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            changeSummary.Add(
+                $"The recommended action will change from " +
+                $"{RuleWords.ActionName(current.Action)} to " +
+                $"{RuleWords.ActionName(proposed.Action)}.");
+        }
+
+
+        // Priority
+
+        if (current.Priority != proposed.Priority)
+        {
+            changeSummary.Add(
+                $"The evaluation priority will change from " +
+                $"{current.Priority} to {proposed.Priority}.");
+        }
+
+
+        // Dates
+
+        if (current.EffectiveFrom != proposed.EffectiveFrom ||
+            current.EffectiveTo != proposed.EffectiveTo)
+        {
+            changeSummary.Add(
+                "The effective dates have changed. " +
+                "Verify the proposed start and end dates.");
+        }
+    }
 }
 
+
 @section Styles {
+
     <link rel="stylesheet"
           href="~/css/workflow.css"
           asp-append-version="true" />
+
+
+    <style>
+
+        /* ================================================
+                   REVIEW PAGE
+                   ================================================ */
+
+        .cr-review {
+            --cr-primary: #087f76;
+            --cr-heading: #102846;
+            --cr-text: #40566e;
+            --cr-muted: #64748b;
+            --cr-border: #dfe7ef;
+            max-width: 1150px;
+            margin: 0 auto 40px;
+            color: var(--cr-text);
+            font-size: 14px;
+            line-height: 1.65;
+            overflow-wrap: anywhere;
+        }
+
+            .cr-review * {
+                box-sizing: border-box;
+            }
+
+        .cr-back {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--cr-muted);
+            font-weight: 500;
+            text-decoration: none;
+            margin-bottom: 22px;
+        }
+
+            .cr-back:hover {
+                color: var(--cr-primary);
+            }
+
+
+        /* ================================================
+                   HEADER
+                   ================================================ */
+
+        .cr-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-bottom: 22px;
+        }
+
+        .cr-category {
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 1.5px;
+            color: var(--cr-primary);
+            margin-bottom: 6px;
+        }
+
+        .cr-header h1 {
+            color: var(--cr-heading);
+            font-size: clamp(22px, 3vw, 29px);
+            font-weight: 700;
+            margin: 0 0 7px;
+            line-height: 1.35;
+        }
+
+        .cr-header p {
+            margin: 0;
+            color: var(--cr-muted);
+        }
+
+        .cr-pending-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: #fef3c7;
+            color: #92400e;
+            padding: 8px 15px;
+            border-radius: 30px;
+            font-weight: 600;
+            font-size: 13px;
+        }
+
+
+        /* ================================================
+                   GENERAL CARDS
+                   ================================================ */
+
+        .cr-card {
+            background: #ffffff;
+            border: 1px solid var(--cr-border);
+            border-radius: 14px;
+            padding: 24px;
+            margin-bottom: 20px;
+            box-shadow: 0 3px 12px rgba(15,45,70,.035);
+        }
+
+            .cr-card h2 {
+                color: var(--cr-heading);
+                font-size: 18px;
+                font-weight: 650;
+                margin: 0 0 8px;
+            }
+
+        .cr-subtitle {
+            color: var(--cr-muted);
+            font-size: 13px;
+            margin: 0 0 20px;
+        }
+
+
+        /* ================================================
+                   MAKER INFORMATION
+                   ================================================ */
+
+        .cr-submission {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 18px;
+        }
+
+        .cr-submission-label {
+            font-size: 13px;
+            color: var(--cr-muted);
+            margin-bottom: 5px;
+        }
+
+        .cr-submission-value {
+            color: var(--cr-heading);
+            font-size: 15px;
+            font-weight: 600;
+        }
+
+
+        /* ================================================
+                   SUMMARY CARDS
+                   ================================================ */
+
+        .cr-summary {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+
+        .cr-summary-item {
+            padding: 20px;
+            border-radius: 12px;
+            border: 1px solid #e2e8f0;
+        }
+
+        .cr-summary-label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: #52677f;
+            font-size: 13px;
+            margin-bottom: 10px;
+        }
+
+        .cr-summary-value {
+            font-size: 24px;
+            font-weight: 700;
+            line-height: 1.3;
+        }
+
+        .cr-summary-item.current {
+            background: #f0fdf4;
+            border-color: #bbf7d0;
+            color: #166534;
+        }
+
+        .cr-summary-item.proposed {
+            background: #eff6ff;
+            border-color: #bfdbfe;
+            color: #1d4ed8;
+        }
+
+        .cr-summary-item.changes {
+            background: #fffbeb;
+            border-color: #fde68a;
+            color: #92400e;
+        }
+
+
+        /* ================================================
+                   CHANGE SUMMARY
+                   ================================================ */
+
+        .cr-change-summary {
+            background: #f0fdfa;
+            border: 1px solid #bcebe3;
+            border-left: 4px solid #0d9488;
+            padding: 20px;
+            border-radius: 11px;
+            margin-bottom: 20px;
+        }
+
+            .cr-change-summary h2 {
+                color: #115e59;
+                font-size: 17px;
+                font-weight: 650;
+                margin-bottom: 12px;
+            }
+
+            .cr-change-summary ul {
+                margin: 0;
+                padding-left: 22px;
+            }
+
+            .cr-change-summary li {
+                color: #25465a;
+                margin-bottom: 8px;
+                line-height: 1.7;
+            }
+
+                .cr-change-summary li:last-child {
+                    margin-bottom: 0;
+                }
+
+
+        /* ================================================
+                   NOTICES
+                   ================================================ */
+
+        .cr-notice {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            padding: 18px;
+            margin-bottom: 20px;
+            border-radius: 11px;
+            line-height: 1.7;
+        }
+
+            .cr-notice > i {
+                font-size: 19px;
+            }
+
+            .cr-notice.info {
+                background: #eff6ff;
+                color: #1e40af;
+                border: 1px solid #bfdbfe;
+            }
+
+            .cr-notice.warning {
+                background: #fffbeb;
+                color: #92400e;
+                border: 1px solid #fde68a;
+            }
+
+            .cr-notice.danger {
+                background: #fff1f2;
+                color: #9f1239;
+                border: 1px solid #fecdd3;
+            }
+
+        .cr-previous-remarks {
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            padding: 15px;
+            border-radius: 8px;
+            background: #ffffff;
+            border: 1px solid #fde68a;
+            margin-top: 12px;
+            color: #334155;
+        }
+
+
+        /* ================================================
+                   COMPARISON TABLE
+                   ================================================ */
+
+        .cr-comparison-heading {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+
+            .cr-comparison-heading h2 {
+                margin-bottom: 4px;
+            }
+
+            .cr-comparison-heading p {
+                margin: 0;
+                font-size: 13px;
+                color: var(--cr-muted);
+            }
+
+        .cr-filter {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 500;
+        }
+
+            .cr-filter input {
+                width: 17px;
+                height: 17px;
+                accent-color: var(--cr-primary);
+                cursor: pointer;
+            }
+
+        .cr-table-wrapper {
+            border: 1px solid #e2e8f0;
+            border-radius: 11px;
+            overflow-x: auto;
+        }
+
+        .cr-table {
+            width: 100%;
+            min-width: 620px;
+            border-collapse: collapse;
+            table-layout: fixed;
+        }
+
+            .cr-table th,
+            .cr-table td {
+                padding: 16px;
+                text-align: left;
+                vertical-align: middle;
+                border-bottom: 1px solid #e2e8f0;
+                overflow-wrap: anywhere;
+            }
+
+            .cr-table thead th {
+                background: #f1f5f9;
+                color: #334155;
+                font-size: 13px;
+                font-weight: 650;
+            }
+
+            .cr-table .cr-current-heading {
+                background: #ecfdf5;
+                color: #166534;
+            }
+
+            .cr-table .cr-proposed-heading {
+                background: #eff6ff;
+                color: #1d4ed8;
+            }
+
+            .cr-table tbody th {
+                background: #f8fafc;
+                color: #334155;
+                font-size: 13px;
+                font-weight: 600;
+            }
+
+            .cr-table tbody td {
+                color: #334155;
+                font-size: 14px;
+            }
+
+            .cr-table tbody tr:last-child td,
+            .cr-table tbody tr:last-child th {
+                border-bottom: none;
+            }
+
+            .cr-table .cr-previous-value {
+                color: #64748b;
+                background: #f8fafc;
+            }
+
+            .cr-table .cr-changed-value {
+                background: #fffbeb;
+                color: #78350f;
+                border-left: 3px solid #f59e0b;
+                font-weight: 650;
+            }
+
+            .cr-table .cr-new-value {
+                background: #eff6ff;
+                color: #1e40af;
+            }
+
+        .cr-change-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            background: #fef3c7;
+            color: #92400e;
+            padding: 3px 8px;
+            margin-left: 6px;
+            border-radius: 5px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .cr-table-footer {
+            display: flex;
+            align-items: center;
+            gap: 18px;
+            flex-wrap: wrap;
+            margin-top: 15px;
+            color: var(--cr-muted);
+            font-size: 12px;
+        }
+
+
+        /* ================================================
+                   RULE EXPLANATION
+                   ================================================ */
+
+        .cr-explanation-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 16px;
+        }
+
+            .cr-explanation-grid.single {
+                grid-template-columns: 1fr;
+            }
+
+        .cr-explanation {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 18px;
+        }
+
+            .cr-explanation.proposed {
+                background: #eff6ff;
+                border-color: #bfdbfe;
+            }
+
+            .cr-explanation h3 {
+                color: var(--cr-heading);
+                font-size: 14px;
+                font-weight: 650;
+                margin: 0 0 10px;
+            }
+
+            .cr-explanation p {
+                margin: 0;
+                color: #334155;
+                line-height: 1.8;
+            }
+
+        .cr-example {
+            padding: 18px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            margin-top: 18px;
+        }
+
+            .cr-example strong {
+                color: var(--cr-heading);
+            }
+
+            .cr-example p {
+                margin: 8px 0 0;
+            }
+
+        .cr-action-description {
+            padding: 16px;
+            background: #f0fdfa;
+            color: #115e59;
+            border-radius: 9px;
+            margin-top: 15px;
+        }
+
+
+        /* ================================================
+                   CHECKER DECISION OPTIONS
+                   ================================================ */
+
+        .cr-decision-options {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 15px;
+            margin: 18px 0;
+        }
+
+        .cr-decision-option {
+            padding: 18px;
+            border-radius: 10px;
+            border: 1px solid #e2e8f0;
+        }
+
+            .cr-decision-option strong {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                font-size: 14px;
+            }
+
+            .cr-decision-option p {
+                margin: 8px 0 0;
+                font-size: 13px;
+                line-height: 1.7;
+            }
+
+            .cr-decision-option.return {
+                background: #fffbeb;
+                border-color: #fde68a;
+                color: #92400e;
+            }
+
+            .cr-decision-option.reject {
+                background: #fff1f2;
+                border-color: #fecdd3;
+                color: #9f1239;
+            }
+
+
+        /* ================================================
+                   CHECKER REMARKS
+                   ================================================ */
+
+        .cr-remarks-label {
+            font-weight: 600;
+            color: var(--cr-heading);
+            margin-bottom: 8px;
+        }
+
+        .cr-remarks-input {
+            width: 100%;
+            resize: vertical;
+            min-height: 130px;
+            padding: 15px;
+            line-height: 1.7;
+            border-radius: 10px;
+            border: 1px solid #cbd5e1;
+        }
+
+            .cr-remarks-input:focus {
+                border-color: #087f76;
+                box-shadow: 0 0 0 3px rgba(8,127,118,.1);
+            }
+
+            .cr-remarks-input.is-invalid {
+                border-color: #dc3545;
+            }
+
+        .cr-remarks-footer {
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 8px;
+            font-size: 12px;
+            color: var(--cr-muted);
+        }
+
+        .cr-remarks-error {
+            color: #be123c;
+            font-size: 13px;
+            margin-top: 6px;
+        }
+
+
+        /* ================================================
+                   APPROVAL CONFIRMATION
+                   ================================================ */
+
+        .cr-confirmation {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            padding: 18px;
+            border-radius: 10px;
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+            margin: 18px 0;
+            cursor: pointer;
+        }
+
+            .cr-confirmation input {
+                width: 19px;
+                height: 19px;
+                margin-top: 3px;
+                accent-color: var(--cr-primary);
+                flex-shrink: 0;
+            }
+
+            .cr-confirmation strong {
+                display: block;
+                color: #166534;
+                margin-bottom: 4px;
+            }
+
+            .cr-confirmation small {
+                display: block;
+                color: #475569;
+                font-size: 13px;
+            }
+
+
+        /* ================================================
+                   BUTTONS
+                   ================================================ */
+
+        .cr-footer {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 22px;
+        }
+
+        .cr-button-group {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .cr-button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            min-height: 42px;
+            padding: 10px 17px;
+            border-radius: 9px;
+            background: #ffffff;
+            color: #334155;
+            border: 1px solid #d7e2ed;
+            font-size: 14px;
+            font-weight: 600;
+            text-decoration: none;
+            cursor: pointer;
+            transition: background-color .18s ease, border-color .18s ease;
+        }
+
+            .cr-button:hover {
+                background: #f1f5f9;
+                color: #102846;
+            }
+
+            .cr-button.details {
+                background: #eff6ff;
+                color: #1d4ed8;
+                border-color: #bfdbfe;
+            }
+
+            .cr-button.request-changes {
+                background: #fffbeb;
+                border-color: #fcd34d;
+                color: #92400e;
+            }
+
+                .cr-button.request-changes:hover {
+                    background: #fef3c7;
+                }
+
+            .cr-button.reject {
+                background: #fff1f2;
+                border-color: #fda4af;
+                color: #be123c;
+            }
+
+                .cr-button.reject:hover {
+                    background: #be123c;
+                    color: #ffffff;
+                }
+
+            .cr-button.approve {
+                background: #087f76;
+                border-color: #087f76;
+                color: #ffffff;
+            }
+
+                .cr-button.approve:hover {
+                    background: #06665f;
+                }
+
+            .cr-button:disabled {
+                opacity: .55;
+                cursor: not-allowed;
+            }
+
+        .cr-review :focus-visible {
+            outline: 3px solid #0284c7;
+            outline-offset: 3px;
+        }
+
+
+        /* ================================================
+                   RESPONSIVE DESIGN
+                   ================================================ */
+
+        @@media (max-width: 768px) {
+
+            .cr-card {
+                padding: 16px;
+            }
+
+            .cr-summary,
+            .cr-submission,
+            .cr-explanation-grid,
+            .cr-decision-options {
+                grid-template-columns: 1fr;
+            }
+
+            .cr-table th,
+            .cr-table td {
+                padding: 12px;
+            }
+
+            .cr-footer,
+            .cr-button-group {
+                width: 100%;
+            }
+
+            .cr-button {
+                flex: 1;
+            }
+
+            .cr-summary-value {
+                font-size: 20px;
+            }
+        }
+    </style>
+
 }
 
 
-<section class="workflow-heading">
+<!-- ===================================================== -->
+<!-- SUCCESS AND ERROR MESSAGES                            -->
+<!-- ===================================================== -->
 
-    <div>
-
-        <h1>
-            Review Compliance Rule
-        </h1>
-
-        <p>
-            Compare the currently active version
-            with the pending version.
-        </p>
-
-    </div>
-
-</section>
+<partial name="_WorkflowMessages" />
 
 
-@if (!string.IsNullOrWhiteSpace(
-        Model.ApprovalMessage))
-{
-    <div class="risk-review-notice">
+<!-- ===================================================== -->
+<!-- MAIN REVIEW DOCUMENT                                  -->
+<!-- ===================================================== -->
 
-        <i class="bi bi-info-circle"></i>
-
-        @Model.ApprovalMessage
-
-    </div>
-}
+<div class="cr-review">
 
 
-<div class="row g-3">
-
-
-    <div class="col-lg-6">
-
-        <section class="workflow-panel">
-
-            <h3>
-                Current Approved
-            </h3>
-
-
-            @if (Model.ActiveRule == null)
-            {
-                <p class="text-muted">
-                    No previous approved version.
-                    This is the first version.
-                </p>
-            }
-            else
-            {
-                <table class="table">
-
-                    <tr>
-                        <th>Version</th>
-                        <td>
-                            v@Model.ActiveRule.RuleVersion
-                        </td>
-                    </tr>
-
-                    <tr>
-                        <th>Name</th>
-                        <td>
-                            @Model.ActiveRule.RuleName
-                        </td>
-                    </tr>
-
-                    <tr>
-                        <th>Threshold</th>
-                        <td>
-                            @Model.ActiveRule.ThresholdAmount
-                        </td>
-                    </tr>
-
-                    <tr>
-                        <th>Currency</th>
-                        <td>
-                            @Model.ActiveRule.Currency
-                        </td>
-                    </tr>
-
-                    <tr>
-                        <th>Risk Score</th>
-                        <td>
-                            @Model.ActiveRule.RiskScore
-                        </td>
-                    </tr>
-
-                    <tr>
-                        <th>Action</th>
-                        <td>
-                            @Model.ActiveRule.Action
-                        </td>
-                    </tr>
-
-                </table>
-            }
-
-        </section>
-
-    </div>
-
-
-    <div class="col-lg-6">
-
-        <section class="workflow-panel">
-
-            <h3>
-                Pending Change
-            </h3>
-
-
-            <table class="table">
-
-                <tr>
-                    <th>Version</th>
-                    <td>
-                        v@Model.PendingRule.RuleVersion
-                    </td>
-                </tr>
-
-                <tr>
-                    <th>Name</th>
-                    <td>
-                        @Model.PendingRule.RuleName
-                    </td>
-                </tr>
-
-                <tr>
-                    <th>Threshold</th>
-                    <td>
-                        @Model.PendingRule.ThresholdAmount
-                    </td>
-                </tr>
-
-                <tr>
-                    <th>Currency</th>
-                    <td>
-                        @Model.PendingRule.Currency
-                    </td>
-                </tr>
-
-                <tr>
-                    <th>Risk Score</th>
-                    <td>
-                        @Model.PendingRule.RiskScore
-                    </td>
-                </tr>
-
-                <tr>
-                    <th>Action</th>
-                    <td>
-                        @Model.PendingRule.Action
-                    </td>
-                </tr>
-
-                <tr>
-                    <th>Maker</th>
-                    <td>
-                        @Model.PendingRule.CreatedBy
-                    </td>
-                </tr>
-
-            </table>
-
-        </section>
-
-    </div>
-
-</div>
-
-
-<div class="mt-3 d-flex gap-2">
+    <!-- BACK TO RULES -->
 
     <a asp-action="Index"
-       class="btn btn-light">
+       class="cr-back">
 
-        Back
+        <i class="bi bi-arrow-left"
+           aria-hidden="true"></i>
+
+        Back to Compliance Rules
 
     </a>
 
 
-    @if (Model.CanApprove)
+    <!-- ================================================= -->
+    <!-- HEADER                                            -->
+    <!-- ================================================= -->
+
+    <header class="cr-header">
+
+        <div>
+
+            <div class="cr-category">
+
+                COMPLIANCE RULE REVIEW
+
+            </div>
+
+            <h1>
+
+                @proposed.RuleName
+
+            </h1>
+
+            <p>
+
+                Compare the proposed settings and
+                choose an approval decision.
+
+            </p>
+
+        </div>
+
+
+        <span class="cr-pending-badge">
+
+            <i class="bi bi-clock-history"
+               aria-hidden="true"></i>
+
+            @RuleWords.Status(proposed.ApprovalStatus)
+
+        </span>
+
+    </header>
+
+
+    <!-- ================================================= -->
+    <!-- SUBMISSION INFORMATION                            -->
+    <!-- ================================================= -->
+
+    <section class="cr-card">
+
+        <div class="cr-submission">
+
+
+            <div>
+
+                <div class="cr-submission-label">
+
+                    Submitted By
+
+                </div>
+
+                <div class="cr-submission-value">
+
+                    <i class="bi bi-person"
+                       aria-hidden="true"></i>
+
+                    @makerName
+
+                </div>
+
+            </div>
+
+
+            <div>
+
+                <div class="cr-submission-label">
+
+                    Created On
+
+                </div>
+
+                <div class="cr-submission-value">
+
+                    @submittedDate
+
+                </div>
+
+            </div>
+
+
+            <div>
+
+                <div class="cr-submission-label">
+
+                    Rule Code
+
+                </div>
+
+                <div class="cr-submission-value">
+
+                    @proposed.RuleCode
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- ================================================= -->
+    <!-- PERMISSION WARNING                                -->
+    <!-- ================================================= -->
+    @if (!string.IsNullOrWhiteSpace(Model.ApprovalMessage))
     {
-        <form asp-action="Approve"
-              method="post">
+        <div class="cr-notice warning">
 
-            @Html.AntiForgeryToken()
+            <i class="bi bi-lock"
+               aria-hidden="true"></i>
+
+            <div>
+
+                @Model.ApprovalMessage
+
+            </div>
+
+        </div>
+    }
 
 
-            <input type="hidden"
-                   name="id"
-                   value="@Model.PendingRule.Id" />
+    @if (Model.CanApprove && !hasRowVersion)
+    {
+        <div class="cr-notice danger">
+
+            <i class="bi bi-exclamation-triangle"
+               aria-hidden="true"></i>
+
+            <div>
+
+                The rule version information is missing
+                or invalid. Reload the page before
+                processing this proposal.
+
+            </div>
+
+        </div>
+    }
 
 
-            <input type="hidden"
-                   name="rowVersion"
-                   value="@Convert.ToBase64String(Model.PendingRule.RowVersion)" />
+    <!-- ================================================= -->
+    <!-- PREVIOUS CHECKER REMARKS                          -->
+    <!-- ================================================= -->
+    @if (hasPreviousRemarks)
+    {
+        <section class="cr-card">
+
+            <h2>
+
+                <i class="bi bi-chat-left-text me-1"
+                   aria-hidden="true"></i>
+
+                Previous Correction Request
+
+            </h2>
+
+            <p class="cr-subtitle">
+
+                Verify whether the maker has addressed
+                the previous checker's remarks.
+
+            </p>
 
 
-            <button type="submit"
-                    class="workflow-primary">
+            <div class="cr-notice warning mb-0">
 
-                <i class="bi bi-check2"></i>
+                <div class="w-100">
 
-                Approve Rule
+                    <div class="d-flex
+                        justify-content-between
+                        flex-wrap gap-2">
 
-            </button>
+                        <strong>
 
-        </form>
+                            @previousChecker
+
+                        </strong>
+
+                        <small>
+
+                            @previousReviewDate
+
+                        </small>
+
+                    </div>
+
+
+                    <div class="cr-previous-remarks">@proposed.CheckerRemarks</div>
+
+                </div>
+
+            </div>
+
+        </section>
+    }
+
+
+    <!-- ================================================= -->
+    <!-- SUMMARY INFORMATION                               -->
+    <!-- ================================================= -->
+
+    <div class="cr-summary">
+
+
+        <!-- CURRENT VERSION -->
+
+        <div class="cr-summary-item current">
+
+            <div class="cr-summary-label">
+
+                <i class="bi bi-check-circle"
+                   aria-hidden="true"></i>
+
+                Current Version
+
+            </div>
+
+            <div class="cr-summary-value">
+
+                @if (current != null)
+                {
+                    <text>V@(current.RuleVersion)</text>
+                }
+                else
+                {
+                    <text>None</text>
+                }
+
+            </div>
+
+        </div>
+
+
+        <!-- PROPOSED VERSION -->
+
+        <div class="cr-summary-item proposed">
+
+            <div class="cr-summary-label">
+
+                <i class="bi bi-file-earmark-text"
+                   aria-hidden="true"></i>
+
+                Proposed Version
+
+            </div>
+
+            <div class="cr-summary-value">
+
+                V@(proposed.RuleVersion)
+
+            </div>
+
+        </div>
+
+
+        <!-- NUMBER OF CHANGES -->
+
+        <div class="cr-summary-item changes">
+
+            <div class="cr-summary-label">
+
+                <i class="bi bi-arrow-left-right"
+                   aria-hidden="true"></i>
+
+                Changes Detected
+
+            </div>
+
+            <div class="cr-summary-value">
+
+                @if (isNewRule)
+                {
+                    <text>New Proposal</text>
+                }
+                else
+                {
+                    <text>
+
+                        @changedCount
+                        @(changedCount == 1
+                            ? "Change"
+                            : "Changes")
+
+                    </text>
+                }
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- ================================================= -->
+    <!-- AUTOMATIC CHANGE SUMMARY                          -->
+    <!-- ================================================= -->
+    @if (changeSummary.Count > 0)
+    {
+        <section class="cr-change-summary">
+
+            <h2>
+
+                <i class="bi bi-info-circle me-1"
+                   aria-hidden="true"></i>
+
+                What will change?
+
+            </h2>
+
+            <ul>
+
+                @foreach (var change in changeSummary)
+                {
+                    <li>
+
+                        @change
+
+                    </li>
+                }
+
+            </ul>
+
+        </section>
+    }
+
+
+    @if (isNewRule)
+    {
+        <div class="cr-notice info">
+
+            <i class="bi bi-file-earmark-plus"
+               aria-hidden="true"></i>
+
+            <div>
+
+                <strong>
+
+                    No current version available
+
+                </strong>
+
+                <div>
+
+                    Review all proposed settings.
+                    There is no active version available
+                    for comparison.
+
+                </div>
+
+            </div>
+
+        </div>
+    }
+
+
+    @if (!isNewRule && changedCount == 0)
+    {
+        <div class="cr-notice warning">
+
+            <i class="bi bi-exclamation-triangle"
+               aria-hidden="true"></i>
+
+            <div>
+
+                No differences were detected in the displayed
+                configuration fields. Verify the reason for
+                this proposal before approving.
+
+            </div>
+
+        </div>
+    }
+
+
+    <!-- ================================================= -->
+    <!-- SIDE BY SIDE COMPARISON                           -->
+    <!-- ================================================= -->
+
+    <section class="cr-card">
+
+        <div class="cr-comparison-heading">
+
+            <div>
+
+                <h2>
+
+                    @(isNewRule
+                        ? "Proposed Configuration"
+                        : "Compare Changes")
+
+                </h2>
+
+                <p>
+
+                    @(isNewRule
+                        ? "Review the proposed configuration."
+                        : "Changed values are highlighted in amber.")
+
+                </p>
+
+            </div>
+
+
+            @if (!isNewRule && changedCount > 0)
+            {
+                <label class="cr-filter">
+
+                    <input type="checkbox"
+                           id="showChangesOnly" />
+
+                    Show changes only
+
+                </label>
+            }
+
+        </div>
+
+
+        <div class="cr-table-wrapper">
+
+            <table class="cr-table"
+                   id="ruleComparisonTable">
+
+                <thead>
+
+                    <tr>
+
+                        <th scope="col"
+                            style="width: 26%;">
+
+                            Setting
+
+                        </th>
+
+
+                        @if (!isNewRule)
+                        {
+                            <th scope="col"
+                                class="cr-current-heading">
+
+                                Current Rule
+
+                            </th>
+                        }
+
+
+                        <th scope="col"
+                            class="cr-proposed-heading">
+
+                            Proposed Rule
+
+                        </th>
+
+                    </tr>
+
+                </thead>
+
+
+                <tbody>
+
+                    @foreach (var item in comparisons)
+                    {
+                        <tr class="cr-comparison-row"
+                            data-changed="@(item.Changed
+                                ? "true"
+                                : "false")">
+
+
+                            <th scope="row">
+
+                                @item.Label
+
+                            </th>
+
+
+                            @if (!isNewRule)
+                            {
+                                <td class="@(item.Changed
+                                    ? "cr-previous-value"
+                                    : "")">
+
+                                    @item.CurrentValue
+
+                                </td>
+                            }
+
+
+                            <td class="@(isNewRule
+                                ? "cr-new-value"
+                                : item.Changed
+                                    ? "cr-changed-value"
+                                    : "")">
+
+                                @item.ProposedValue
+
+
+                                @if (item.Changed)
+                                {
+                                    <span class="cr-change-badge">
+
+                                        Changed
+
+                                    </span>
+                                }
+
+                            </td>
+
+                        </tr>
+                    }
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+
+        @if (!isNewRule)
+        {
+            <div class="cr-table-footer">
+
+                <span>
+
+                    @changedCount changed settings
+
+                </span>
+
+                <span>
+
+                    @unchangedCount unchanged settings
+
+                </span>
+
+            </div>
+        }
+
+    </section>
+
+
+    <!-- ================================================= -->
+    <!-- PRACTICAL EXPLANATION                             -->
+    <!-- ================================================= -->
+
+    <section class="cr-card">
+
+        <h2>
+
+            How will this rule work?
+
+        </h2>
+
+        <p class="cr-subtitle">
+
+            Understand the proposed monitoring conditions.
+
+        </p>
+
+
+        <div class="cr-explanation-grid
+            @(isNewRule ? "single" : "")">
+
+
+            @if (!isNewRule)
+            {
+                <div class="cr-explanation">
+
+                    <h3>
+
+                        Current Rule
+
+                    </h3>
+
+                    <p>
+
+                        @currentDescription
+
+                    </p>
+
+                </div>
+            }
+
+
+            <div class="cr-explanation proposed">
+
+                <h3>
+
+                    Proposed Rule
+
+                </h3>
+
+                <p>
+
+                    @proposedDescription
+
+                </p>
+
+            </div>
+
+        </div>
+
+
+        @if (!string.IsNullOrWhiteSpace(proposedExample))
+        {
+            <div class="cr-example">
+
+                <strong>
+
+                    <i class="bi bi-lightbulb me-1"
+                       aria-hidden="true"></i>
+
+                    Practical Example
+
+                </strong>
+
+                <p>
+
+                    @proposedExample
+
+                </p>
+
+            </div>
+        }
+
+
+        <div class="cr-action-description">
+
+            <strong>
+
+                Recommended Action
+
+            </strong>
+
+            <div>
+
+                @proposedAction
+
+            </div>
+
+        </div>
+
+
+        @if (proposedType == ComplianceRuleTypes.Velocity)
+        {
+            <div class="cr-notice info mt-3 mb-0">
+
+                <i class="bi bi-info-circle"
+                   aria-hidden="true"></i>
+
+                <div>
+
+                    The current velocity calculation counts
+                    transactions across the entire partner.
+
+                </div>
+
+            </div>
+        }
+
+
+        @if (isDailyRule)
+        {
+            <div class="cr-notice info mt-3 mb-0">
+
+                <i class="bi bi-info-circle"
+                   aria-hidden="true"></i>
+
+                <div>
+
+                    Preliminary daily screening currently groups
+                    payments by name using Nepal local time.
+                    Different people may share the same name.
+
+                </div>
+
+            </div>
+        }
+
+    </section>
+
+
+    <!-- ================================================= -->
+    <!-- CHECKER DECISIONS                                 -->
+    <!-- ================================================= -->
+    @if (canApprove)
+    {
+
+        <!-- ============================================= -->
+        <!-- REQUEST CHANGES AND REJECT                    -->
+        <!-- ============================================= -->
+
+        <section class="cr-card">
+
+            <h2>
+
+                Does this rule need correction?
+
+            </h2>
+
+            <p class="cr-subtitle">
+
+                Explain what needs to be corrected or why
+                this proposal cannot be approved.
+
+            </p>
+
+
+            <form asp-action="RequestChanges"
+                  method="post"
+                  id="checkerDecisionForm">
+
+                @Html.AntiForgeryToken()
+
+
+                <input type="hidden"
+                       name="Id"
+                       value="@proposed.Id" />
+
+
+                <input type="hidden"
+                       name="RowVersion"
+                       value="@rowVersion" />
+
+
+                <!-- CHECKER REMARKS -->
+
+                <div>
+
+                    <label for="checkerRemarks"
+                           class="cr-remarks-label">
+
+                        Checker Remarks
+
+                        <span class="text-danger">*</span>
+
+                    </label>
+
+
+                    <textarea name="Remarks"
+                              id="checkerRemarks"
+                              class="form-control cr-remarks-input"
+                              rows="5"
+                              maxlength="1000"
+                              required
+                              aria-describedby="remarksHelp remarksError"
+                              placeholder="Describe the correction required or explain why this proposal should be rejected."></textarea>
+
+
+                    <div class="cr-remarks-footer">
+
+                        <span id="remarksHelp">
+
+                            Mandatory for Request Changes
+                            and Reject Proposal.
+
+                        </span>
+
+                        <span>
+
+                            <span id="remarksCount">0</span>
+                            / 1000
+
+                        </span>
+
+                    </div>
+
+
+                    <div id="remarksError"
+                         class="cr-remarks-error"
+                         role="alert">
+                    </div>
+
+                </div>
+
+
+                <!-- DECISION EXPLANATIONS -->
+
+                <div class="cr-decision-options">
+
+
+                    <div class="cr-decision-option return">
+
+                        <strong>
+
+                            <i class="bi bi-arrow-return-left"
+                               aria-hidden="true"></i>
+
+                            Request Changes
+
+                        </strong>
+
+                        <p>
+
+                            Return the proposal to the original
+                            maker for correction. The maker can
+                            resubmit the same version.
+
+                        </p>
+
+                    </div>
+
+
+                    <div class="cr-decision-option reject">
+
+                        <strong>
+
+                            <i class="bi bi-x-circle"
+                               aria-hidden="true"></i>
+
+                            Reject Proposal
+
+                        </strong>
+
+                        <p>
+
+                            Close this proposal without approval.
+                            This version cannot be corrected
+                            or resubmitted.
+
+                        </p>
+
+                    </div>
+
+                </div>
+
+
+                <!-- DECISION BUTTONS -->
+
+                <div class="cr-button-group justify-content-end">
+
+
+                    <button type="submit"
+                            asp-action="RequestChanges"
+                            id="requestChangesButton"
+                            data-decision="REQUEST_CHANGES"
+                            class="cr-button request-changes">
+
+                        <i class="bi bi-arrow-return-left"
+                           aria-hidden="true"></i>
+
+                        Request Changes
+
+                    </button>
+
+
+                    <button type="submit"
+                            asp-action="Reject"
+                            id="rejectRuleButton"
+                            data-decision="REJECT"
+                            class="cr-button reject">
+
+                        <i class="bi bi-x-circle"
+                           aria-hidden="true"></i>
+
+                        Reject Proposal
+
+                    </button>
+
+                </div>
+
+            </form>
+
+        </section>
+
+
+        <!-- ============================================= -->
+        <!-- APPROVAL FORM                                 -->
+        <!-- ============================================= -->
+
+        <section class="cr-card">
+
+            <h2>
+
+                Approve this proposal
+
+            </h2>
+
+            <p class="cr-subtitle">
+
+                Approve only after verifying the proposed
+                configuration against your organization's
+                approved compliance policy.
+
+            </p>
+
+
+            <form asp-action="Approve"
+                  method="post"
+                  id="approveRuleForm">
+
+                @Html.AntiForgeryToken()
+
+
+                <input type="hidden"
+                       name="id"
+                       value="@proposed.Id" />
+
+
+                <input type="hidden"
+                       name="rowVersion"
+                       value="@rowVersion" />
+
+
+                <!-- CONFIRMATION -->
+
+                <label class="cr-confirmation"
+                       for="confirmReview">
+
+                    <input type="checkbox"
+                           id="confirmReview"
+                           required />
+
+                    <span>
+
+                        <strong>
+
+                            I have reviewed the proposed
+                            compliance rule.
+
+                        </strong>
+
+                        <small>
+
+                            I have checked the transaction conditions,
+                            recommended action, risk score and
+                            effective dates.
+
+                        </small>
+
+                    </span>
+
+                </label>
+
+
+                <div class="cr-footer">
+
+
+                    <div class="cr-button-group">
+
+                        <a asp-action="Index"
+                           class="cr-button">
+
+                            Leave Pending
+
+                        </a>
+
+
+                        <a asp-action="Details"
+                           asp-route-id="@proposed.Id"
+                           class="cr-button details">
+
+                            <i class="bi bi-eye"
+                               aria-hidden="true"></i>
+
+                            View Full Details
+
+                        </a>
+
+                    </div>
+
+
+                    <button type="submit"
+                            id="approveRuleButton"
+                            class="cr-button approve">
+
+                        <i class="bi bi-check-circle"
+                           aria-hidden="true"></i>
+
+                        @(isNewRule
+                            ? "Approve Rule"
+                            : "Approve Changes")
+
+                    </button>
+
+                </div>
+
+            </form>
+
+        </section>
+    }
+    else
+    {
+
+        <!-- ============================================= -->
+        <!-- READ ONLY ACCESS                              -->
+        <!-- ============================================= -->
+
+        <section class="cr-card">
+
+            <h2>
+
+                Review Information
+
+            </h2>
+
+            <p class="cr-subtitle">
+
+                You can view this proposal, but you cannot
+                submit a decision.
+
+            </p>
+
+
+            <div class="cr-button-group">
+
+                <a asp-action="Index"
+                   class="cr-button">
+
+                    Back to Rules
+
+                </a>
+
+
+                <a asp-action="Details"
+                   asp-route-id="@proposed.Id"
+                   class="cr-button details">
+
+                    <i class="bi bi-eye"
+                       aria-hidden="true"></i>
+
+                    View Full Details
+
+                </a>
+
+            </div>
+
+        </section>
     }
 
 </div>
+
+
+<!-- ===================================================== -->
+<!-- JAVASCRIPT                                            -->
+<!-- ===================================================== -->
+@section Scripts {
+
+    <script>
+
+        (function () {
+
+            "use strict";
+
+
+            // =============================================
+            // INITIALIZE REVIEW PAGE
+            // =============================================
+
+            function initializeRuleReview() {
+
+                const changesOnly =
+                    document.getElementById("showChangesOnly");
+
+                const comparisonRows =
+                    document.querySelectorAll(
+                        "#ruleComparisonTable .cr-comparison-row"
+                    );
+
+
+                // =========================================
+                // SHOW CHANGES ONLY
+                // =========================================
+
+                function updateComparison() {
+
+                    if (!changesOnly) {
+                        return;
+                    }
+
+                    comparisonRows.forEach(function (row) {
+
+                        const changed =
+                            row.dataset.changed === "true";
+
+                        row.hidden =
+                            changesOnly.checked && !changed;
+
+                    });
+                }
+
+
+                if (changesOnly) {
+
+                    changesOnly.addEventListener(
+                        "change",
+                        updateComparison
+                    );
+
+                    updateComparison();
+                }
+
+
+                // =========================================
+                // CHECKER FORM ELEMENTS
+                // =========================================
+
+                const decisionForm =
+                    document.getElementById(
+                        "checkerDecisionForm"
+                    );
+
+                const approvalForm =
+                    document.getElementById(
+                        "approveRuleForm"
+                    );
+
+                const remarks =
+                    document.getElementById(
+                        "checkerRemarks"
+                    );
+
+                const remarksCount =
+                    document.getElementById(
+                        "remarksCount"
+                    );
+
+                const remarksError =
+                    document.getElementById(
+                        "remarksError"
+                    );
+
+                const confirmReview =
+                    document.getElementById(
+                        "confirmReview"
+                    );
+
+                const approveButton =
+                    document.getElementById(
+                        "approveRuleButton"
+                    );
+
+                const requestChangesButton =
+                    document.getElementById(
+                        "requestChangesButton"
+                    );
+
+                const rejectButton =
+                    document.getElementById(
+                        "rejectRuleButton"
+                    );
+
+
+                // Read-only users do not have decision forms.
+
+                if (
+                    !decisionForm ||
+                    !approvalForm ||
+                    !remarks ||
+                    !remarksCount ||
+                    !remarksError ||
+                    !confirmReview ||
+                    !approveButton ||
+                    !requestChangesButton ||
+                    !rejectButton
+                ) {
+
+                    return;
+                }
+
+
+                let submitting = false;
+
+
+                // =========================================
+                // APPROVAL BUTTON STATE
+                // =========================================
+
+                function updateApprovalButton() {
+
+                    approveButton.disabled =
+                        !confirmReview.checked ||
+                        submitting;
+                }
+
+
+                confirmReview.addEventListener(
+                    "change",
+                    updateApprovalButton
+                );
+
+
+                // =========================================
+                // REMARKS CHARACTER COUNT
+                // =========================================
+
+                function updateRemarks() {
+
+                    const count =
+                        remarks.value.length;
+
+                    remarksCount.textContent = count;
+
+                    remarks.classList.remove(
+                        "is-invalid"
+                    );
+
+                    remarks.removeAttribute(
+                        "aria-invalid"
+                    );
+
+                    remarksError.textContent = "";
+
+
+                    if (count >= 900) {
+
+                        remarksCount.style.color =
+                            "#be123c";
+
+                    }
+                    else {
+
+                        remarksCount.style.color =
+                            "";
+                    }
+                }
+
+
+                remarks.addEventListener(
+                    "input",
+                    updateRemarks
+                );
+
+
+                // =========================================
+                // MANDATORY REMARKS VALIDATION
+                // =========================================
+
+                function validateRemarks() {
+
+                    const value =
+                        remarks.value.trim();
+
+
+                    if (!value) {
+
+                        remarks.classList.add(
+                            "is-invalid"
+                        );
+
+                        remarks.setAttribute(
+                            "aria-invalid",
+                            "true"
+                        );
+
+                        remarksError.textContent =
+                            "Please enter the reason for your decision.";
+
+                        remarks.focus();
+
+                        return false;
+                    }
+
+
+                    if (value.length > 1000) {
+
+                        remarks.classList.add(
+                            "is-invalid"
+                        );
+
+                        remarks.setAttribute(
+                            "aria-invalid",
+                            "true"
+                        );
+
+                        remarksError.textContent =
+                            "Remarks cannot exceed 1000 characters.";
+
+                        remarks.focus();
+
+                        return false;
+                    }
+
+
+                    return true;
+                }
+
+
+                // =========================================
+                // REQUEST CHANGES AND REJECT
+                // =========================================
+
+                decisionForm.addEventListener(
+                    "submit",
+                    function (event) {
+
+                        if (submitting) {
+
+                            event.preventDefault();
+
+                            return;
+                        }
+
+
+                        const button =
+                            event.submitter;
+
+                        const decision =
+                            button?.dataset.decision;
+
+
+                        if (!validateRemarks()) {
+
+                            event.preventDefault();
+
+                            return;
+                        }
+
+
+                        let confirmationMessage = "";
+
+
+                        if (decision === "REQUEST_CHANGES") {
+
+                            confirmationMessage =
+                                "Return this proposal to the original " +
+                                "maker for correction and resubmission?";
+
+                        }
+                        else if (decision === "REJECT") {
+
+                            confirmationMessage =
+                                "Reject this proposal? This version " +
+                                "cannot be resubmitted.";
+
+                        }
+                        else {
+
+                            event.preventDefault();
+
+                            return;
+                        }
+
+
+                        const confirmed =
+                            window.confirm(
+                                confirmationMessage
+                            );
+
+
+                        if (!confirmed) {
+
+                            event.preventDefault();
+
+                            return;
+                        }
+
+
+                        // Preserve the selected endpoint.
+
+                        decisionForm.action =
+                            button.formAction;
+
+                        remarks.value =
+                            remarks.value.trim();
+
+                        submitting = true;
+
+                        decisionForm.setAttribute(
+                            "aria-busy",
+                            "true"
+                        );
+
+                        approveButton.disabled = true;
+
+                        requestChangesButton.disabled = true;
+
+                        rejectButton.disabled = true;
+
+
+                        button.textContent =
+                            decision === "REQUEST_CHANGES"
+                                ? "Returning..."
+                                : "Rejecting...";
+                    }
+                );
+
+
+                // =========================================
+                // APPROVAL SUBMISSION
+                // =========================================
+
+                approvalForm.addEventListener(
+                    "submit",
+                    function (event) {
+
+                        if (submitting) {
+
+                            event.preventDefault();
+
+                            return;
+                        }
+
+
+                        if (!confirmReview.checked) {
+
+                            event.preventDefault();
+
+                            confirmReview.focus();
+
+                            return;
+                        }
+
+
+                        // Avoid accidentally losing typed remarks.
+
+                        if (remarks.value.trim()) {
+
+                            const continueApproval =
+                                window.confirm(
+                                    "You entered correction or rejection " +
+                                    "remarks. These remarks will not be " +
+                                    "saved when approving. Continue?"
+                                );
+
+                            if (!continueApproval) {
+
+                                event.preventDefault();
+
+                                return;
+                            }
+                        }
+
+
+                        const confirmed =
+                            window.confirm(
+                                "Approve this compliance rule proposal?"
+                            );
+
+
+                        if (!confirmed) {
+
+                            event.preventDefault();
+
+                            return;
+                        }
+
+
+                        submitting = true;
+
+                        approvalForm.setAttribute(
+                            "aria-busy",
+                            "true"
+                        );
+
+                        approveButton.disabled = true;
+
+                        requestChangesButton.disabled = true;
+
+                        rejectButton.disabled = true;
+
+                        approveButton.textContent =
+                            "Approving...";
+                    }
+                );
+
+
+                // =========================================
+                // BROWSER BACK NAVIGATION
+                // =========================================
+
+                window.addEventListener(
+                    "pageshow",
+                    function (event) {
+
+                        if (event.persisted) {
+
+                            window.location.reload();
+                        }
+                    }
+                );
+
+
+                // =========================================
+                // INITIALIZE FORM STATE
+                // =========================================
+
+                updateRemarks();
+
+                updateApprovalButton();
+            }
+
+
+            if (document.readyState === "loading") {
+
+                document.addEventListener(
+                    "DOMContentLoaded",
+                    initializeRuleReview
+                );
+
+            }
+            else {
+
+                initializeRuleReview();
+            }
+
+        })();
+
+    </script>
+
+}

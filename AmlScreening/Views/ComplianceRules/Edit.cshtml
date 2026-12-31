@@ -1,39 +1,505 @@
 @model AmlScreening.Portal.ViewModels.ComplianceRuleViewModel
 
 @{
-    ViewData["Title"] =
-        "Edit Compliance Rule";
+    // =====================================================
+    // RULE APPROVAL STATUS
+    // =====================================================
+
+    var isApproved = string.Equals(
+        Model.ApprovalStatus,
+        "APPROVED",
+        StringComparison.OrdinalIgnoreCase);
+
+    var isPending = string.Equals(
+        Model.ApprovalStatus,
+        "PENDING",
+        StringComparison.OrdinalIgnoreCase);
+
+    var isReturned = string.Equals(
+        Model.ApprovalStatus,
+        "RETURNED",
+        StringComparison.OrdinalIgnoreCase);
+
+    var isRejected = string.Equals(
+        Model.ApprovalStatus,
+        "REJECTED",
+        StringComparison.OrdinalIgnoreCase);
+
+
+    // =====================================================
+    // EDIT PERMISSION
+    // =====================================================
+
+    var hasRowVersion =
+        Model.RowVersion is { Length: > 0 };
+
+    var canSubmit =
+        Model.CanEdit &&
+        hasRowVersion &&
+        (isApproved || isPending || isReturned);
+
+
+    // =====================================================
+    // PAGE INFORMATION
+    // =====================================================
+
+    var pageTitle = isReturned
+        ? "Correct & Resubmit Rule"
+        : "Edit Compliance Rule";
+
+    var statusText = isApproved
+        ? "Approved"
+        : isPending
+            ? "Pending Approval"
+            : isReturned
+                ? "Changes Requested"
+                : isRejected
+                    ? "Rejected"
+                    : Model.ApprovalStatus;
+
+    var submitText = isReturned
+        ? "Resubmit for Approval"
+        : isApproved
+            ? "Submit New Version"
+            : "Update Pending Rule";
+
+    var rowVersion = hasRowVersion
+        ? Convert.ToBase64String(Model.RowVersion)
+        : string.Empty;
+
+    ViewData["Title"] = pageTitle;
 }
 
+
 @section Styles {
+
     <link rel="stylesheet"
           href="~/css/workflow.css"
           asp-append-version="true" />
+
+    <style>
+
+        /* ============================================= */
+        /* RULE SUMMARY                                  */
+        /* ============================================= */
+
+        .edit-rule-summary {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 16px;
+            padding: 18px 20px;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            background: #f8fafc;
+            margin-bottom: 22px;
+        }
+
+        .edit-rule-name {
+            font-size: 16px;
+            font-weight: 600;
+            color: #0f172a;
+            margin-bottom: 5px;
+            overflow-wrap: anywhere;
+        }
+
+        .edit-rule-meta {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+            font-size: 13px;
+            color: #64748b;
+        }
+
+        .edit-rule-version {
+            background: #e2e8f0;
+            color: #475569;
+            border-radius: 5px;
+            padding: 3px 8px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+
+        /* ============================================= */
+        /* STATUS                                        */
+        /* ============================================= */
+
+        .edit-status {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 7px 13px;
+            border-radius: 20px;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+            .edit-status.approved {
+                background: #dcfce7;
+                color: #166534;
+            }
+
+            .edit-status.pending {
+                background: #fef3c7;
+                color: #92400e;
+            }
+
+            .edit-status.returned {
+                background: #ffedd5;
+                color: #9a3412;
+            }
+
+            .edit-status.rejected {
+                background: #fee2e2;
+                color: #991b1b;
+            }
+
+            .edit-status.other {
+                background: #e2e8f0;
+                color: #475569;
+            }
+
+
+        /* ============================================= */
+        /* INFORMATION BOXES                             */
+        /* ============================================= */
+
+        .edit-notice {
+            padding: 18px 20px;
+            border-radius: 10px;
+            border: 1px solid;
+            margin-bottom: 24px;
+        }
+
+            .edit-notice.info {
+                background: #eff6ff;
+                border-color: #bfdbfe;
+                color: #1e40af;
+            }
+
+            .edit-notice.warning {
+                background: #fffbeb;
+                border-color: #fde68a;
+                color: #92400e;
+            }
+
+            .edit-notice.danger {
+                background: #fef2f2;
+                border-color: #fecaca;
+                color: #991b1b;
+            }
+
+        .edit-notice-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 600;
+            font-size: 15px;
+            margin-bottom: 8px;
+        }
+
+        .edit-notice p {
+            font-size: 14px;
+            line-height: 1.7;
+            margin-bottom: 0;
+        }
+
+
+        /* ============================================= */
+        /* CHECKER REMARKS                               */
+        /* ============================================= */
+
+        .checker-feedback {
+            border: 1px solid #fed7aa;
+            border-left: 4px solid #f97316;
+            border-radius: 10px;
+            padding: 20px;
+            background: #fff7ed;
+            margin-bottom: 24px;
+        }
+
+        .checker-feedback-title {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            color: #9a3412;
+            font-size: 17px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .checker-feedback-description {
+            color: #7c2d12;
+            font-size: 14px;
+            margin-bottom: 16px;
+        }
+
+        .checker-remarks-card {
+            background: #ffffff;
+            border: 1px solid #fed7aa;
+            border-radius: 8px;
+            padding: 18px;
+        }
+
+        .checker-remarks-label {
+            font-size: 13px;
+            font-weight: 600;
+            color: #64748b;
+            margin-bottom: 10px;
+        }
+
+        .checker-remarks-content {
+            font-size: 15px;
+            color: #0f172a;
+            line-height: 1.8;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        .checker-remarks-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            border-top: 1px solid #e2e8f0;
+            padding-top: 13px;
+            margin-top: 15px;
+            color: #64748b;
+            font-size: 13px;
+        }
+
+            .checker-remarks-meta strong {
+                color: #334155;
+            }
+
+        .checker-next-steps {
+            margin-top: 18px;
+            color: #7c2d12;
+            font-size: 14px;
+        }
+
+            .checker-next-steps ol {
+                padding-left: 20px;
+                margin-top: 10px;
+                margin-bottom: 0;
+            }
+
+            .checker-next-steps li {
+                margin-bottom: 7px;
+            }
+
+
+        /* ============================================= */
+        /* FORM SECTIONS                                 */
+        /* ============================================= */
+
+        .edit-section-heading {
+            border-bottom: 1px solid #e2e8f0;
+            margin-bottom: 18px;
+            padding-bottom: 12px;
+        }
+
+            .edit-section-heading h2 {
+                font-size: 16px;
+                font-weight: 600;
+                color: #0f172a;
+                margin-bottom: 5px;
+            }
+
+            .edit-section-heading p {
+                font-size: 13px;
+                color: #64748b;
+                margin-bottom: 0;
+            }
+
+        .edit-rule-readonly {
+            background: #f1f5f9 !important;
+            color: #475569;
+        }
+
+
+        /* ============================================= */
+        /* APPROVAL WORKFLOW                             */
+        /* ============================================= */
+
+        .edit-approval-box {
+            border: 1px solid #dbeafe;
+            background: #f8fbff;
+            padding: 20px;
+            border-radius: 10px;
+            margin-top: 25px;
+        }
+
+        .edit-approval-title {
+            font-size: 15px;
+            font-weight: 600;
+            color: #0f172a;
+            margin-bottom: 15px;
+        }
+
+        .edit-approval-flow {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .edit-flow-step {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 8px 13px;
+            border-radius: 7px;
+            font-size: 13px;
+            font-weight: 500;
+        }
+
+            .edit-flow-step.current {
+                background: #ffedd5;
+                color: #9a3412;
+            }
+
+            .edit-flow-step.next {
+                background: #dbeafe;
+                color: #1e40af;
+            }
+
+            .edit-flow-step.future {
+                background: #e2e8f0;
+                color: #475569;
+            }
+
+        .edit-flow-arrow {
+            color: #94a3b8;
+        }
+
+        .edit-approval-description {
+            margin-top: 15px;
+            font-size: 13px;
+            line-height: 1.7;
+            color: #475569;
+        }
+
+
+        /* ============================================= */
+        /* FORM ACTIONS                                  */
+        /* ============================================= */
+
+        .edit-form-actions {
+            display: flex;
+            justify-content: flex-end;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            border-top: 1px solid #e2e8f0;
+            margin-top: 25px;
+            padding-top: 20px;
+        }
+
+        .edit-submit-button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 11px 20px;
+        }
+
+
+        /* ============================================= */
+        /* MOBILE                                        */
+        /* ============================================= */
+
+        @@media (max-width: 768px) {
+
+            .edit-rule-summary {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+
+            .checker-feedback {
+                padding: 15px;
+            }
+
+            .checker-remarks-card {
+                padding: 14px;
+            }
+
+            .checker-remarks-meta {
+                flex-direction: column;
+                gap: 8px;
+            }
+
+            .edit-approval-flow {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+
+            .edit-flow-arrow {
+                transform: rotate(90deg);
+                margin-left: 12px;
+            }
+
+            .edit-form-actions {
+                flex-direction: column-reverse;
+            }
+
+                .edit-form-actions a,
+                .edit-form-actions button {
+                    width: 100%;
+                    justify-content: center;
+                }
+        }
+    </style>
 }
 
+
+<!-- ===================================================== -->
+<!-- PAGE HEADING                                          -->
+<!-- ===================================================== -->
 
 <section class="workflow-heading">
 
     <div>
 
         <h1>
-            Edit Compliance Rule
+            @pageTitle
         </h1>
 
         <p>
-            @if (Model.ApprovalStatus == "APPROVED")
+
+            @if (!canSubmit)
             {
                 <text>
-                    Editing this approved rule creates
-                    a new Pending version.
+                    This compliance rule cannot currently
+                    be edited.
+                </text>
+            }
+            else if (isReturned)
+            {
+                <text>
+                    Review the checker's remarks, make the
+                    requested corrections and resubmit
+                    the rule for approval.
+                </text>
+            }
+            else if (isApproved)
+            {
+                <text>
+                    Your changes will create a new version
+                    for approval. The existing approved
+                    rule will remain unchanged.
                 </text>
             }
             else
             {
                 <text>
-                    You are editing your Pending version.
+                    Update your pending compliance rule
+                    before checker approval.
                 </text>
             }
+
         </p>
 
     </div>
@@ -41,211 +507,974 @@
 </section>
 
 
+<!-- ===================================================== -->
+<!-- WORKFLOW MESSAGES                                     -->
+<!-- ===================================================== -->
+
+<partial name="_WorkflowMessages" />
+
+
+<!-- ===================================================== -->
+<!-- MAIN PANEL                                            -->
+<!-- ===================================================== -->
+
 <section class="workflow-panel">
 
-    <form asp-action="Edit"
-          method="post">
 
-        @Html.AntiForgeryToken()
+    <!-- ================================================= -->
+    <!-- RULE SUMMARY                                      -->
+    <!-- ================================================= -->
 
+    <div class="edit-rule-summary">
 
-        <input asp-for="Id"
-               type="hidden" />
+        <div>
 
-        <input asp-for="RowVersion"
-               type="hidden" />
+            <div class="edit-rule-name">
 
-        <input asp-for="RuleCode"
-               type="hidden" />
-
-
-        <div asp-validation-summary="ModelOnly"
-             class="text-danger">
-        </div>
-
-
-        <div class="mb-3">
-
-            <strong>
-                @Model.RuleCode
-            </strong>
-
-            <span>
-                v@Model.RuleVersion
-                · @Model.ApprovalStatus
-            </span>
-
-        </div>
-
-
-        <div class="row g-3">
-
-
-            <div class="col-md-6">
-
-                <label asp-for="RuleName"
-                       class="form-label">
-                    Rule Name
-                </label>
-
-                <input asp-for="RuleName"
-                       class="form-control" />
+                @Model.RuleName
 
             </div>
 
+            <div class="edit-rule-meta">
 
-            <div class="col-md-6">
+                <span>
 
-                <label asp-for="RuleType"
-                       class="form-label">
-                    Rule Type
-                </label>
+                    <i class="bi bi-file-earmark-text me-1"
+                       aria-hidden="true"></i>
 
-                <input asp-for="RuleType"
-                       class="form-control" />
+                    @Model.RuleCode
 
-            </div>
+                </span>
 
+                <span class="edit-rule-version">
 
-            <div class="col-md-6">
+                    Version @Model.RuleVersion
 
-                <label asp-for="ThresholdAmount"
-                       class="form-label">
-                    Threshold Amount
-                </label>
-
-                <input asp-for="ThresholdAmount"
-                       class="form-control" />
-
-            </div>
-
-
-            <div class="col-md-6">
-
-                <label asp-for="Currency"
-                       class="form-label">
-                    Currency
-                </label>
-
-                <input asp-for="Currency"
-                       class="form-control" />
-
-            </div>
-
-
-            <div class="col-md-6">
-
-                <label asp-for="LookbackMinutes"
-                       class="form-label">
-                    Lookback Minutes
-                </label>
-
-                <input asp-for="LookbackMinutes"
-                       class="form-control" />
-
-            </div>
-
-
-            <div class="col-md-6">
-
-                <label asp-for="TransactionCount"
-                       class="form-label">
-                    Transaction Count
-                </label>
-
-                <input asp-for="TransactionCount"
-                       class="form-control" />
-
-            </div>
-
-
-            <div class="col-md-4">
-
-                <label asp-for="RiskScore"
-                       class="form-label">
-                    Risk Score
-                </label>
-
-                <input asp-for="RiskScore"
-                       class="form-control"
-                       min="0"
-                       max="100" />
-
-            </div>
-
-
-            <div class="col-md-4">
-
-                <label asp-for="Action"
-                       class="form-label">
-                    Action
-                </label>
-
-                <select asp-for="Action"
-                        class="form-select">
-
-                    <option value="ALLOW">
-                        Allow
-                    </option>
-
-                    <option value="REVIEW">
-                        Review
-                    </option>
-
-                    <option value="BLOCK">
-                        Block
-                    </option>
-
-                </select>
-
-            </div>
-
-
-            <div class="col-md-4">
-
-                <label asp-for="Priority"
-                       class="form-label">
-                    Priority
-                </label>
-
-                <input asp-for="Priority"
-                       class="form-control"
-                       min="1" />
+                </span>
 
             </div>
 
         </div>
 
 
-        <div class="mt-4 d-flex gap-2">
+        <div>
+
+            @if (isApproved)
+            {
+                <span class="edit-status approved">
+
+                    <i class="bi bi-check-circle"
+                       aria-hidden="true"></i>
+
+                    @statusText
+
+                </span>
+            }
+            else if (isPending)
+            {
+                <span class="edit-status pending">
+
+                    <i class="bi bi-clock-history"
+                       aria-hidden="true"></i>
+
+                    @statusText
+
+                </span>
+            }
+            else if (isReturned)
+            {
+                <span class="edit-status returned">
+
+                    <i class="bi bi-arrow-counterclockwise"
+                       aria-hidden="true"></i>
+
+                    @statusText
+
+                </span>
+            }
+            else if (isRejected)
+            {
+                <span class="edit-status rejected">
+
+                    <i class="bi bi-x-circle"
+                       aria-hidden="true"></i>
+
+                    @statusText
+
+                </span>
+            }
+            else
+            {
+                <span class="edit-status other">
+
+                    @statusText
+
+                </span>
+            }
+
+        </div>
+
+    </div>
+
+
+    <!-- ================================================= -->
+    <!-- EDITING UNAVAILABLE                               -->
+    <!-- ================================================= -->
+    @if (!canSubmit)
+    {
+        <div class="edit-notice danger"
+             role="alert">
+
+            <div class="edit-notice-title">
+
+                <i class="bi bi-lock"
+                   aria-hidden="true"></i>
+
+                Editing Unavailable
+
+            </div>
+
+            @if (isRejected)
+            {
+                <p>
+                    This rule has been rejected and
+                    cannot be modified.
+                </p>
+            }
+            else if (!hasRowVersion)
+            {
+                <p>
+                    The latest rule information could
+                    not be loaded. Please return to the
+                    rules list and open the rule again.
+                </p>
+            }
+            else
+            {
+                <p>
+                    You do not have permission to edit
+                    this rule in its current status.
+                </p>
+            }
+
+        </div>
+
+
+        <div class="edit-form-actions">
 
             <a asp-action="Index"
                class="btn btn-light">
 
-                Cancel
+                <i class="bi bi-arrow-left me-1"
+                   aria-hidden="true"></i>
+
+                Back to Rules
 
             </a>
 
-
-            <button type="submit"
-                    class="workflow-primary">
-
-                @(
-                    Model.ApprovalStatus ==
-                    "APPROVED"
-                        ? "Create Pending Version"
-                        : "Update Pending Rule"
-                )
-
-            </button>
-
         </div>
+    }
+    else
+    {
 
-    </form>
+        <!-- ============================================= -->
+        <!-- CHECKER REMARKS FOR RETURNED RULE             -->
+        <!-- ============================================= -->
+        @if (isReturned)
+        {
+            <section class="checker-feedback"
+                     aria-labelledby="checkerFeedbackTitle">
+
+                <div class="checker-feedback-title"
+                     id="checkerFeedbackTitle">
+
+                    <i class="bi bi-chat-left-text"
+                       aria-hidden="true"></i>
+
+                    Changes Requested
+
+                </div>
+
+
+                <p class="checker-feedback-description">
+
+                    The checker has reviewed your rule
+                    and requested corrections before
+                    it can be approved.
+
+                </p>
+
+
+                <!-- CHECKER REMARKS -->
+
+                <div class="checker-remarks-card">
+
+                    <div class="checker-remarks-label">
+
+                        CHECKER'S REMARKS
+
+                    </div>
+
+
+                    @if (!string.IsNullOrWhiteSpace(
+                        Model.CheckerRemarks))
+                    {
+                        <div class="checker-remarks-content">@Model.CheckerRemarks</div>
+                    }
+                    else
+                    {
+                        <div class="text-muted">
+
+                            No remarks are available.
+                            Please contact the checker
+                            for clarification.
+
+                        </div>
+                    }
+
+
+                    <!-- CHECKER INFORMATION -->
+
+                    <div class="checker-remarks-meta">
+
+                        <div>
+
+                            <i class="bi bi-person-circle me-1"
+                               aria-hidden="true"></i>
+
+                            Reviewed by
+
+                            <strong>
+
+                                @(string.IsNullOrWhiteSpace(
+                                    Model.ReviewedBy)
+                                    ? "Unavailable"
+                                    : Model.ReviewedBy)
+
+                            </strong>
+
+                        </div>
+
+
+                        <div>
+
+                            <i class="bi bi-calendar3 me-1"
+                               aria-hidden="true"></i>
+
+                            Reviewed on
+
+                            <strong>
+
+                                @(Model.ReviewedDate?.ToString(
+                                    "dd MMM yyyy, hh:mm tt")
+                                    ?? "Unavailable")
+
+                            </strong>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+
+                <!-- MAKER INSTRUCTIONS -->
+
+                <div class="checker-next-steps">
+
+                    <strong>
+
+                        What do you need to do?
+
+                    </strong>
+
+                    <ol>
+
+                        <li>
+                            Read the checker's remarks above.
+                        </li>
+
+                        <li>
+                            Correct the relevant information
+                            in the form below.
+                        </li>
+
+                        <li>
+                            Check the rule preview.
+                        </li>
+
+                        <li>
+                            Click
+                            <strong>
+                                Resubmit for Approval
+                            </strong>.
+                        </li>
+
+                    </ol>
+
+                </div>
+
+
+                <div class="small mt-3">
+
+                    <i class="bi bi-info-circle me-1"
+                       aria-hidden="true"></i>
+
+                    Your corrections will update
+                    Version @Model.RuleVersion.
+                    The rule will require approval again.
+
+                </div>
+
+            </section>
+        }
+
+        else if (isApproved)
+        {
+            <div class="edit-notice info">
+
+                <div class="edit-notice-title">
+
+                    <i class="bi bi-info-circle"
+                       aria-hidden="true"></i>
+
+                    A New Version Will Be Created
+
+                </div>
+
+                <p>
+
+                    You are editing an approved rule.
+                    Your changes will be submitted as
+                    a new version for independent approval.
+
+                </p>
+
+                <p class="mt-2">
+
+                    The existing approved version will
+                    remain unchanged while the proposed
+                    changes are reviewed.
+
+                </p>
+
+            </div>
+        }
+
+        else if (isPending)
+        {
+            <div class="edit-notice warning">
+
+                <div class="edit-notice-title">
+
+                    <i class="bi bi-clock-history"
+                       aria-hidden="true"></i>
+
+                    Awaiting Approval
+
+                </div>
+
+                <p>
+
+                    This rule is waiting for checker
+                    approval. Your changes will update
+                    the existing pending version.
+
+                </p>
+
+                <p class="mt-2">
+
+                    Only the original maker can update
+                    this pending rule.
+
+                </p>
+
+            </div>
+
+
+            <!-- PREVIOUS CHECKER REMARKS -->
+            @if (!string.IsNullOrWhiteSpace(
+                            Model.CheckerRemarks))
+            {
+                <details class="mb-4 border rounded p-3">
+
+                    <summary class="fw-semibold">
+
+                        <i class="bi bi-chat-left-text me-1"
+                           aria-hidden="true"></i>
+
+                        Previous Checker Remarks
+
+                    </summary>
+
+                    <div class="mt-3">
+
+                        <div class="small text-muted mb-2">
+
+                            These remarks were provided
+                            during an earlier review.
+
+                        </div>
+
+                        <div class="checker-remarks-content">@Model.CheckerRemarks</div>
+
+                        <div class="checker-remarks-meta">
+
+                            <div>
+
+                                Reviewed by
+
+                                <strong>
+
+                                    @(string.IsNullOrWhiteSpace(
+                                        Model.ReviewedBy)
+                                        ? "Unavailable"
+                                        : Model.ReviewedBy)
+
+                                </strong>
+
+                            </div>
+
+                            <div>
+
+                                Reviewed on
+
+                                <strong>
+
+                                    @(Model.ReviewedDate?.ToString(
+                                        "dd MMM yyyy, hh:mm tt")
+                                        ?? "Unavailable")
+
+                                </strong>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </details>
+            }
+        }
+
+
+        <!-- ============================================= -->
+        <!-- EDIT FORM                                     -->
+        <!-- ============================================= -->
+
+        <form asp-controller="ComplianceRules"
+              asp-action="Edit"
+              asp-route-id="@Model.Id"
+              method="post"
+              asp-antiforgery="true"
+              id="complianceEditForm">
+
+
+            <!-- ========================================= -->
+            <!-- HIDDEN INFORMATION                        -->
+            <!-- ========================================= -->
+
+            <input type="hidden"
+                   asp-for="Id" />
+
+            <input type="hidden"
+                   name="RowVersion"
+                   value="@rowVersion" />
+
+            <input type="hidden"
+                   asp-for="RuleVersion" />
+
+            <input type="hidden"
+                   asp-for="ApprovalStatus" />
+
+
+            <!-- ========================================= -->
+            <!-- VALIDATION SUMMARY                        -->
+            <!-- ========================================= -->
+
+            <div asp-validation-summary="All"
+                 class="text-danger mb-3"
+                 role="alert">
+            </div>
+
+
+            <!-- ========================================= -->
+            <!-- BASIC INFORMATION                         -->
+            <!-- ========================================= -->
+
+            <div class="edit-section-heading">
+
+                <h2>
+
+                    Basic Information
+
+                </h2>
+
+                <p>
+
+                    Update the name and information
+                    used to identify this rule.
+
+                </p>
+
+            </div>
+
+
+            <div class="row g-3">
+
+
+                <!-- RULE CODE -->
+
+                <div class="col-md-6">
+
+                    <label asp-for="RuleCode"
+                           class="form-label">
+
+                        Rule Code
+
+                    </label>
+
+                    <input asp-for="RuleCode"
+                           class="form-control edit-rule-readonly"
+                           readonly
+                           aria-describedby="ruleCodeHelp" />
+
+                    <div class="form-text"
+                         id="ruleCodeHelp">
+
+                        <i class="bi bi-lock me-1"
+                           aria-hidden="true"></i>
+
+                        Rule code cannot be changed
+                        after creation.
+
+                    </div>
+
+                    <span asp-validation-for="RuleCode"
+                          class="text-danger">
+
+                    </span>
+
+                </div>
+
+
+                <!-- RULE NAME -->
+
+                <div class="col-md-6">
+
+                    <label asp-for="RuleName"
+                           class="form-label">
+
+                        Rule Name
+
+                    </label>
+
+                    <input asp-for="RuleName"
+                           class="form-control"
+                           maxlength="150"
+                           required
+                           placeholder="Enter a meaningful rule name"
+                           aria-describedby="ruleNameHelp" />
+
+                    <div class="form-text"
+                         id="ruleNameHelp">
+
+                        Use a clear name that describes
+                        the purpose of this rule.
+
+                    </div>
+
+                    <span asp-validation-for="RuleName"
+                          class="text-danger">
+
+                    </span>
+
+                </div>
+
+
+                <!-- ===================================== -->
+                <!-- EXISTING SHARED RULE CONFIGURATION    -->
+                <!-- ===================================== -->
+
+                <partial name="_RuleConfiguration"
+                         model="Model" />
+
+
+                <!-- ===================================== -->
+                <!-- RISK CONFIGURATION                    -->
+                <!-- ===================================== -->
+
+                <div class="col-12">
+
+                    <div class="edit-section-heading mt-3">
+
+                        <h2>
+
+                            Risk Configuration
+
+                        </h2>
+
+                        <p>
+
+                            Choose how much risk this rule
+                            represents and what should
+                            happen when it is triggered.
+
+                        </p>
+
+                    </div>
+
+                </div>
+
+
+                <!-- RISK SCORE -->
+
+                <div class="col-md-4">
+
+                    <label asp-for="RiskScore"
+                           class="form-label">
+
+                        Risk Score
+
+                    </label>
+
+                    <input asp-for="RiskScore"
+                           type="number"
+                           class="form-control"
+                           min="0"
+                           max="100"
+                           step="1"
+                           required
+                           aria-describedby="riskScoreHelp" />
+
+                    <div class="form-text"
+                         id="riskScoreHelp">
+
+                        Enter a score between 0 and 100.
+                        A higher score indicates greater risk.
+
+                    </div>
+
+                    <span asp-validation-for="RiskScore"
+                          class="text-danger">
+
+                    </span>
+
+                </div>
+
+
+                <!-- RECOMMENDED ACTION -->
+
+                <div class="col-md-4">
+
+                    <label asp-for="Action"
+                           class="form-label">
+
+                        Recommended Action
+
+                    </label>
+
+                    <select asp-for="Action"
+                            class="form-select"
+                            required
+                            aria-describedby="actionHelp">
+
+                        <option value="ALLOW">
+
+                            Allow
+
+                        </option>
+
+                        <option value="REVIEW">
+
+                            Review
+
+                        </option>
+
+                        <option value="BLOCK">
+
+                            Block
+
+                        </option>
+
+                    </select>
+
+                    <div class="form-text"
+                         id="actionHelp">
+
+                        Select what should happen when
+                        the rule is triggered.
+
+                    </div>
+
+                    <span asp-validation-for="Action"
+                          class="text-danger">
+
+                    </span>
+
+                </div>
+
+
+                <!-- PRIORITY -->
+
+                <div class="col-md-4">
+
+                    <label asp-for="Priority"
+                           class="form-label">
+
+                        Priority
+
+                    </label>
+
+                    <input asp-for="Priority"
+                           type="number"
+                           class="form-control"
+                           min="1"
+                           step="1"
+                           required
+                           aria-describedby="priorityHelp" />
+
+                    <div class="form-text"
+                         id="priorityHelp">
+
+                        Rules with lower priority numbers
+                        are evaluated first.
+
+                    </div>
+
+                    <span asp-validation-for="Priority"
+                          class="text-danger">
+
+                    </span>
+
+                </div>
+
+            </div>
+
+
+            <!-- ========================================= -->
+            <!-- APPROVAL WORKFLOW                         -->
+            <!-- ========================================= -->
+
+            <section class="edit-approval-box"
+                     aria-labelledby="approvalWorkflowTitle">
+
+                <div class="edit-approval-title"
+                     id="approvalWorkflowTitle">
+
+                    <i class="bi bi-diagram-3 me-1"
+                       aria-hidden="true"></i>
+
+                    What Happens Next?
+
+                </div>
+
+
+                <div class="edit-approval-flow">
+
+
+                    <!-- CURRENT STATUS -->
+
+                    <span class="edit-flow-step current">
+
+                        @if (isReturned)
+                        {
+                            <i class="bi bi-arrow-counterclockwise"
+                               aria-hidden="true"></i>
+
+                            <span>
+                                Changes Requested
+                            </span>
+                        }
+                        else if (isApproved)
+                        {
+                            <i class="bi bi-check-circle"
+                               aria-hidden="true"></i>
+
+                            <span>
+                                Approved Version @Model.RuleVersion
+                            </span>
+                        }
+                        else
+                        {
+                            <i class="bi bi-clock-history"
+                               aria-hidden="true"></i>
+
+                            <span>
+                                Pending Approval
+                            </span>
+                        }
+
+                    </span>
+
+
+                    <i class="bi bi-arrow-right edit-flow-arrow"
+                       aria-hidden="true"></i>
+
+
+                    <!-- MAKER ACTION -->
+
+                    <span class="edit-flow-step next">
+
+                        <i class="bi bi-pencil-square"
+                           aria-hidden="true"></i>
+
+                        @(isReturned
+                            ? "Correct & Resubmit"
+                            : isApproved
+                                ? "Submit New Version"
+                                : "Update Rule")
+
+                    </span>
+
+
+                    <i class="bi bi-arrow-right edit-flow-arrow"
+                       aria-hidden="true"></i>
+
+
+                    <!-- CHECKER REVIEW -->
+
+                    <span class="edit-flow-step future">
+
+                        <i class="bi bi-person-check"
+                           aria-hidden="true"></i>
+
+                        Checker Review
+
+                    </span>
+
+
+                    <i class="bi bi-arrow-right edit-flow-arrow"
+                       aria-hidden="true"></i>
+
+
+                    <!-- FINAL DECISION -->
+
+                    <span class="edit-flow-step future">
+
+                        <i class="bi bi-clipboard-check"
+                           aria-hidden="true"></i>
+
+                        Approval Decision
+
+                    </span>
+
+                </div>
+
+
+                <!-- WORKFLOW DESCRIPTION -->
+
+                <div class="edit-approval-description">
+
+                    @if (isReturned)
+                    {
+                        <text>
+                            Once resubmitted, Version
+                            @Model.RuleVersion will return
+                            to Pending Approval. An authorized
+                            checker must review your corrections
+                            before the rule can be approved.
+                        </text>
+                    }
+                    else if (isApproved)
+                    {
+                        <text>
+                            Your changes will be saved as
+                            a new pending version. The
+                            existing approved version will
+                            remain unchanged during review.
+                        </text>
+                    }
+                    else
+                    {
+                        <text>
+                            Your changes will update the
+                            current pending version.
+                            An authorized checker must
+                            approve the rule.
+                        </text>
+                    }
+
+                </div>
+
+
+                <div class="edit-approval-description">
+
+                    <i class="bi bi-shield-check me-1"
+                       aria-hidden="true"></i>
+
+                    <strong>
+                        Independent approval is required.
+                    </strong>
+
+                    You cannot approve your own submission.
+
+                </div>
+
+            </section>
+
+
+            <!-- ========================================= -->
+            <!-- FORM ACTIONS                              -->
+            <!-- ========================================= -->
+
+            <div class="edit-form-actions">
+
+                <a asp-action="Index"
+                   class="btn btn-light">
+
+                    <i class="bi bi-x-lg me-1"
+                       aria-hidden="true"></i>
+
+                    Cancel
+
+                </a>
+
+
+                <button type="submit"
+                        class="workflow-primary edit-submit-button">
+
+                    @if (isReturned)
+                    {
+                        <i class="bi bi-send"
+                           aria-hidden="true"></i>
+                    }
+                    else if (isApproved)
+                    {
+                        <i class="bi bi-plus-circle"
+                           aria-hidden="true"></i>
+                    }
+                    else
+                    {
+                        <i class="bi bi-check-circle"
+                           aria-hidden="true"></i>
+                    }
+
+                    <span>
+
+                        @submitText
+
+                    </span>
+
+                </button>
+
+            </div>
+
+        </form>
+    }
 
 </section>
 
 
+<!-- ===================================================== -->
+<!-- EXISTING JAVASCRIPT                                   -->
+<!-- ===================================================== -->
 @section Scripts {
+
     <partial name="_ValidationScriptsPartial" />
+
+    <script src="~/js/compliance-rules.js"
+            asp-append-version="true">
+    </script>
+
 }

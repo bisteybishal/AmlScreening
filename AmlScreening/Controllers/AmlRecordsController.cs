@@ -2,6 +2,7 @@ using AmlScreening.Application.Interface;
 using AmlScreening.Application.Interface.Repositories;
 using AmlScreening.Application.Interface.Services;
 using AmlScreening.Application.Security;
+using AmlScreening.Application.Services;
 using AmlScreening.Domain.Entities;
 using AmlScreening.Portal.ViewModels;
 using Microsoft.AspNetCore.Authorization;
@@ -14,11 +15,9 @@ namespace AmlScreening.Portal.Controllers;
 [Authorize(Policy = AppPermissions.Aml.View)]
 public sealed class AmlRecordsController : Controller
 {
-    private readonly IAmlRecordRepository
-        _repository;
+    private readonly IAmlRecordRepository _repository;
 
-    private readonly IErrorLogService
-        _errorLogService;
+    private readonly IErrorLogService   _errorLogService;
     private readonly ICurrentUserContext _currentUser;
     private readonly IAmlRecordFileImportService _amlRecordFileImport;
 
@@ -78,11 +77,14 @@ public sealed class AmlRecordsController : Controller
         }
     }
 
+    
     [HttpGet]
     [Authorize(Policy = AppPermissions.Aml.Manage)]
-    public async Task<IActionResult> Add()
+    public async Task<IActionResult> Add(CancellationToken cancellationToken=default)
     {
-        return View(PopulateOptions(new AmlRecordInputModel()));
+        var model = new AmlRecordInputModel();
+        await PopulateOptions(model, cancellationToken);
+        return View(model);
     }
 
     [HttpPost]
@@ -146,7 +148,7 @@ public sealed class AmlRecordsController : Controller
 
     [HttpGet]
     [Authorize(Policy = AppPermissions.Aml.Manage)]
-    public async Task<IActionResult> Edit(int id,CancellationToken cancellationToken)
+    public async Task<IActionResult> Edit(int id,CancellationToken cancellationToken=default)
     {
         try
         {
@@ -225,9 +227,9 @@ public sealed class AmlRecordsController : Controller
                     Description = record.Description,
                 };
 
+            await PopulateOptions(model, cancellationToken);
 
-            return View(
-                PopulateOptions(model));
+            return View(model);
         }
         catch (Exception ex)
         {
@@ -254,7 +256,7 @@ public sealed class AmlRecordsController : Controller
     public async Task<IActionResult>
         Edit(
             AmlRecordInputModel model,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken=default)
     {
         try
         {
@@ -292,7 +294,7 @@ public sealed class AmlRecordsController : Controller
             if (!ModelState.IsValid)
             {
                 return View(
-                    PopulateOptions(model));
+                    PopulateOptions(model,cancellationToken));
             }
 
 
@@ -411,8 +413,7 @@ public sealed class AmlRecordsController : Controller
                     : "Unable to update AML record.");
 
 
-            return View(
-                PopulateOptions(model));
+            return View(PopulateOptions(model,cancellationToken));
         }
     }
     [HttpPost]
@@ -783,52 +784,47 @@ public sealed class AmlRecordsController : Controller
     private async Task ValidateAsync(
          AmlRecordInputModel model,
          int? excludedId,
-         CancellationToken cancellationToken)
+         CancellationToken cancellationToken=default)
     {
-        if (model.DateOfBirth.HasValue
-            &&
-            model.DateOfBirth.Value.Date >
-            DateTime.UtcNow.Date)
+        if (model.DateOfBirth.HasValue && model.DateOfBirth.Value.Date > DateTime.UtcNow.Date)
         {
-            ModelState.AddModelError(
-                nameof(model.DateOfBirth),
-                "The date cannot be in the future.");
+            ModelState.AddModelError(nameof(model.DateOfBirth),"The date cannot be in the future.");
         }
 
-
-        if (string.IsNullOrWhiteSpace(
-                model.ReferenceNo)
-
-            ||
-
-            string.IsNullOrWhiteSpace(
-                model.SourceName))
+        // Source validation
+        if (string.IsNullOrWhiteSpace(model.SourceName))
         {
+            ModelState.AddModelError(nameof(model.SourceName),"Please select a watchlist source.");
+            return;
+        }
+        model.SourceName = model.SourceName.Trim();
+        var validSource = await _repository.IsValidClientSourceAsync(model.SourceName, cancellationToken);
+
+        if (!validSource)
+        {
+            ModelState.AddModelError(nameof(model.SourceName),"Please select an available client watchlist.");
             return;
         }
 
+        // Reference is automatically generated
+        // when the maker leaves it empty.
 
-        var exists =
-            await _repository
-                .ReferenceExistsAsync(
-                    model.ReferenceNo,
-                    model.SourceName,
-                    excludedId,
-                    cancellationToken);
-
+        if (string.IsNullOrWhiteSpace(model.ReferenceNo))
+        {
+            return;
+        }
+        model.ReferenceNo = model.ReferenceNo.Trim();
+        
+        var exists = await _repository.ReferenceExistsAsync(model.ReferenceNo,model.SourceName, excludedId,cancellationToken);
 
         if (exists)
         {
-            ModelState.AddModelError(
-                nameof(model.ReferenceNo),
-                "This reference number already exists for this source.");
+            ModelState.AddModelError(nameof(model.ReferenceNo),"This reference number already exists for this source.");
         }
     }
     // DROPDOWN OPTIONS
 
-    private static AmlRecordInputModel
-        PopulateOptions(
-            AmlRecordInputModel model)
+    private async Task<AmlRecordInputModel> PopulateOptions(AmlRecordInputModel model,CancellationToken cancellationToken=default)
     {
         model.RecordTypes =
             IncludeCurrentValue(
@@ -846,13 +842,9 @@ public sealed class AmlRecordsController : Controller
             IncludeCurrentValue(
                 AmlRecordOptions.Nationalities,
                 model.Nationality);
+        // Only active private client sources
 
-
-        model.Sources =
-            IncludeCurrentValue(
-                AmlRecordOptions.Sources,
-                model.SourceName);
-
+        model.Sources = await _repository.GetClientSourcesAsync(cancellationToken);     
 
         return model;
     }

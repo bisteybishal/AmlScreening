@@ -591,7 +591,7 @@
    ============================================================ */
 
 .screening-hero.screening-hidden {
-    display: block;
+    display: none;
 }
 
 
@@ -717,6 +717,372 @@
     }
 }
 
+/* ============================================================
+   SCREENING PROFILE
+   Expanded profile and smooth animation
+   ============================================================ */
+
+/* Expanded profile container */
+
+.screening-shell:has(.screening-card[open]) {
+    max-width: 850px;
+    padding: 24px;
+    background: #ffffff;
+    border: 1px solid #dce7f2;
+    border-radius: 18px;
+    box-shadow: 0 12px 40px rgba(28, 65, 105, 0.10);
+}
+
+
+    /* Hide search heading */
+
+    .screening-shell:has(.screening-card[open])
+    .screening-hero {
+        display: none;
+    }
+
+
+    /* Hide ordinary search status */
+
+    .screening-shell:has(.screening-card[open])
+    #screening-status {
+        display: none;
+    }
+
+
+    /* Expand available results width */
+
+    .screening-shell:has(.screening-card[open])
+    .screening-results-area {
+        width: 100%;
+        max-width: 100%;
+        margin: 0;
+    }
+
+
+/* Hide other records while reviewing */
+
+.screening-results-area:has(.screening-card[open])
+.screening-card:not([open]) {
+    display: none;
+}
+
+
+/* Hide other multiple-search groups */
+
+.screening-batch:has(.screening-card[open])
+.screening-batch-group:not(:has(.screening-card[open])) {
+    display: none;
+}
+
+
+/* ============================================================
+   EXPANDED CARD
+   ============================================================ */
+
+.screening-card[open] {
+    width: 100%;
+    background: #ffffff;
+    border: 1px solid #d5e4f3;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 10px 30px rgba(30, 64, 105, 0.09);
+    transform-origin: top center;
+    animation: screeningProfileOpen 0.35s ease-out;
+    scroll-margin-top: 20px;
+}
+
+
+    .screening-card[open]:hover {
+        transform: none;
+        border-color: #d5e4f3;
+    }
+
+
+/* ============================================================
+   SMOOTH SLIDE AND ZOOM
+   ============================================================ */
+
+@keyframes screeningProfileOpen {
+
+    from {
+        opacity: 0;
+        transform: translateY(35px) scale(0.95);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+
+/* ============================================================
+   PROFILE HEADER
+   ============================================================ */
+
+.screening-card[open] > summary {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    min-height: 105px;
+    padding: 22px 26px;
+    background: linear-gradient( 135deg, #f2f8ff, #f6fcfc );
+    border-bottom: 1px solid #dce8f5;
+    cursor: pointer;
+}
+
+
+/* ============================================================
+   PROFILE PHOTO
+   ============================================================ */
+
+.screening-card[open] .screening-record-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 64px;
+    height: 64px;
+    min-width: 64px;
+    flex: 0 0 64px;
+    border-radius: 50%;
+    background: #e0f2fe;
+    color: #087e9a;
+    font-size: 30px;
+    overflow: hidden;
+    border: 2px solid #ffffff;
+    box-shadow: 0 4px 12px rgba(0, 70, 120, 0.12);
+}
+
+
+.screening-card[open] .screening-record-photo {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 50%;
+}
+
+
+/* ============================================================
+   PROFILE NAME
+   ============================================================ */
+
+.screening-card[open] .screening-record-heading {
+    flex: 1;
+    min-width: 0;
+}
+
+
+.screening-card[open] .screening-record-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+
+    .screening-card[open] .screening-record-title strong {
+        font-size: 21px;
+        font-weight: 700;
+        line-height: 1.4;
+        color: #102f4e;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+
+    .screening-card[open] .screening-record-title small {
+        font-size: 13px;
+        font-weight: 500;
+        color: #526b84;
+    }
+
+
+/* ============================================================
+   WATCHLIST CATEGORY
+   ============================================================ */
+
+.screening-card[open] .screening-category {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 12px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #075985;
+    background: #e0f2fe;
+    border-radius: 20px;
+}
+
+
+/* ============================================================
+   WATCHLIST SOURCE
+   ============================================================ */
+
+.screening-card[open] .screening-record-source {
+    display: block;
+    margin-top: 6px;
+    font-size: 14px;
+    font-weight: 500;
+    color: #526b84;
+    white-space: normal;
+}
+
+
+/* ============================================================
+   EXPAND / COLLAPSE ARROW
+   ============================================================ */
+
+.screening-card[open] .screening-chevron {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    flex: 0 0 38px;
+    font-size: 18px;
+    color: #2563eb;
+    background: #ffffff;
+    border: 1px solid #dbeafe;
+    border-radius: 50%;
+    transform: rotate(180deg);
+    transition: transform 0.25s ease, background 0.2s ease;
+}
+
+
+    .screening-card[open] .screening-chevron:hover {
+        background: #dbeafe;
+    }
+
+
+/* ============================================================
+   PROFILE INFORMATION
+   ============================================================ */
+
+.screening-card[open] .screening-detail-list {
+    margin: 0;
+    padding: 8px 26px 16px;
+    background: #ffffff;
+    border-top: none;
+}
+
+
+    .screening-card[open] .screening-detail-list > div {
+        display: grid;
+        grid-template-columns: 175px minmax(0, 1fr);
+        align-items: start;
+        gap: 20px;
+        padding: 16px 8px;
+        border-bottom: 1px solid #e8eef5;
+        transition: background-color 0.2s ease;
+    }
+
+
+        .screening-card[open] .screening-detail-list > div:hover {
+            background: #f7faff;
+        }
+
+
+        .screening-card[open] .screening-detail-list > div:last-child {
+            border-bottom: none;
+        }
+
+
+    /* ============================================================
+   FIELD LABELS
+   ============================================================ */
+
+    .screening-card[open] .screening-detail-list dt {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+        line-height: 1.6;
+        color: #4b647e;
+        text-transform: none;
+        letter-spacing: normal;
+    }
+
+
+    /* ============================================================
+   FIELD VALUES
+   ============================================================ */
+
+    .screening-card[open] .screening-detail-list dd {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 500;
+        line-height: 1.6;
+        color: #102f4e;
+        overflow-wrap: anywhere;
+        white-space: pre-line;
+    }
+
+
+/* ============================================================
+   MOBILE RESPONSIVE
+   ============================================================ */
+
+@media (max-width: 600px) {
+
+    .screening-shell:has(.screening-card[open]) {
+        padding: 10px;
+    }
+
+    .screening-card[open] > summary {
+        padding: 16px 12px;
+        gap: 12px;
+    }
+
+    .screening-card[open] .screening-record-icon {
+        width: 48px;
+        height: 48px;
+        min-width: 48px;
+        flex: 0 0 48px;
+        font-size: 24px;
+    }
+
+    .screening-card[open] .screening-record-title strong {
+        font-size: 17px;
+    }
+
+    .screening-card[open] .screening-record-source {
+        font-size: 13px;
+    }
+
+    .screening-card[open] .screening-detail-list {
+        padding: 8px 14px;
+    }
+
+        .screening-card[open] .screening-detail-list > div {
+            grid-template-columns: 1fr;
+            gap: 5px;
+            padding: 13px 4px;
+        }
+
+        .screening-card[open] .screening-detail-list dt {
+            font-size: 13px;
+        }
+
+        .screening-card[open] .screening-detail-list dd {
+            font-size: 15px;
+        }
+}
+
+
+/* ============================================================
+   ACCESSIBILITY
+   ============================================================ */
+
+@media (prefers-reduced-motion: reduce) {
+
+    .screening-card[open] {
+        animation: none;
+        transition: none;
+    }
+
+        .screening-card[open] .screening-chevron {
+            transition: none;
+        }
+}
 
 /* ============================================================
    VERY SMALL

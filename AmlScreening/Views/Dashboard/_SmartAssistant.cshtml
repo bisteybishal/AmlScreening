@@ -1,0 +1,106 @@
+@model AmlScreening.Portal.ViewModels.DashboardViewModel
+
+@if (Model.HasAnalyticsAccess)
+{
+    <div class="sd-assistant" id="smartAssistantRoot">
+        <button type="button" class="sd-launcher" id="sdLauncher"
+                aria-controls="sdChat" aria-expanded="false" aria-haspopup="dialog">
+            <span aria-hidden="true">✦</span>
+            <span id="sdLauncherText">Ask Assistant</span>
+            @if (Model.CanReviewCustomerKyc && Model.PendingKycReview > 0)
+            {
+                <span class="sd-launcher-count" title="Pending KYC reviews">
+                    @Model.PendingKycReview.ToString("N0")
+                    <span class="visually-hidden">pending KYC reviews</span>
+                </span>
+            }
+        </button>
+
+        <section class="sd-chat" id="sdChat" role="dialog"
+                 aria-labelledby="sdChatTitle" lang="en" hidden>
+            <header class="sd-chat-header">
+                <div class="sd-chat-title">
+                    <div class="sd-chat-avatar" aria-hidden="true">✦</div>
+                    <div>
+                        <h2 id="sdChatTitle">Smart Assistant</h2>
+                        <small id="sdChatSubtitle">Dashboard assistance</small>
+                    </div>
+                </div>
+                <div class="sd-chat-tools">
+                    <button type="button" class="sd-chat-language active"
+                            data-sd-language="en" lang="en" aria-label="English"
+                            aria-pressed="true">
+                        EN
+                    </button>
+                    <button type="button" class="sd-chat-language"
+                            data-sd-language="ne" lang="ne"
+                            aria-pressed="false">
+                        नेपाली
+                    </button>
+                    <button type="button" class="sd-chat-close" id="sdClose"
+                            aria-label="Close assistant">
+                        ×
+                    </button>
+                </div>
+            </header>
+
+            <div class="sd-chat-body" id="sdMessages" role="log"
+                 aria-live="polite" aria-relevant="additions" tabindex="0"></div>
+
+            <div class="sd-chat-prompts" id="sdPrompts">
+                <button type="button" class="sd-chat-prompt"
+                        data-sd-question="summary">
+                    My Summary
+                </button>
+                @if (Model.CanReviewCustomerKyc)
+                {
+                    <button type="button" class="sd-chat-prompt"
+                            data-sd-question="pending">
+                        My Pending Work
+                    </button>
+                }
+                @if (Model.CanViewTransactions)
+                {
+                    <button type="button" class="sd-chat-prompt"
+                            data-sd-question="transactions">
+                        Transactions
+                    </button>
+                    <button type="button" class="sd-chat-prompt"
+                            data-sd-question="matches">
+                        Screening Matches
+                    </button>
+                }
+                @if (Model.CanViewCustomerKyc)
+                {
+                    <button type="button" class="sd-chat-prompt"
+                            data-sd-question="kyc">
+                        KYC Results
+                    </button>
+                }
+                <button type="button" class="sd-chat-prompt"
+                        data-sd-question="compare">
+                    Compare Periods
+                </button>
+                <button type="button" class="sd-chat-prompt"
+                        data-sd-question="help">
+                    Help
+                </button>
+            </div>
+
+            <form class="sd-chat-input" id="sdChatForm" autocomplete="off">
+                <input type="text" id="sdChatInput" maxlength="250" required
+                       aria-label="Ask a dashboard question"
+                       placeholder="Ask about your dashboard..." />
+                <button type="submit" class="sd-chat-send" id="sdSend"
+                        aria-label="Send question">
+                    ➤
+                </button>
+            </form>
+
+            <footer class="sd-chat-footer">
+                <span id="sdChatNotice">Based on your permitted dashboard data.</span>
+                <button type="button" class="sd-chat-clear" id="sdClear">Clear chat</button>
+            </footer>
+        </section>
+    </div>
+}
